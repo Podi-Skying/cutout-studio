@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cutout Studio</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -212,9 +217,14 @@ function redo() { if (S.hi < S.hist.length - 1) { S.hi++; restore(S.hist[S.hi]);
 function afterChange() { buildPreview(); ui(); dirty = true; }
 
 /* ---------- image loading ---------- */
-function loadImageSrc(src, name, sample) {
+let loadSeq = 0;
+function loadImageSrc(src, name, sample, onReady) {
+  const id = ++loadSeq; // a newer load makes this one stale
   const im = new Image();
+  const release = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); };
   im.onload = () => {
+    release();
+    if (id !== loadSeq) return;
     // Browsers apply EXIF orientation when decoding <img>, so naturalWidth/Height are already upright.
     let w = im.naturalWidth, h = im.naturalHeight, k = 1;
     if (w * h > MAX_AREA) k = Math.sqrt(MAX_AREA / (w * h));
@@ -226,13 +236,14 @@ function loadImageSrc(src, name, sample) {
       c.width = Math.round(w * k); c.height = Math.round(h * k);
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
       src2 = c; w = c.width; h = c.height;
-      toast(`圖片太大（${S.origW}×${S.origH}），已縮成 ${w}×${h}，手機瀏覽器才處理得動。`);
+      toast(`圖片太大（${S.origW}×${S.origH}），已縮成 ${w}×${h}，手機瀏覽器才處理得動。匯出的 PNG 也是這個尺寸。`);
     }
     S.img = src2; S.iw = w; S.ih = h; S.name = name; S.sample = !!sample;
     S.shapes = []; S.draft = null; S.sel = -1; S.hist = []; S.hi = -1;
     fit(); push();
+    if (onReady) onReady();
   };
-  im.onerror = () => toast('這個檔案打不開。請確認是 JPG 或 PNG，而且檔案沒有損壞。');
+  im.onerror = () => { release(); if (id === loadSeq) toast('這個檔案打不開。請確認是 JPG 或 PNG，而且檔案沒有損壞。'); };
   im.src = src;
 }
 function openFile(f) {
@@ -262,13 +273,13 @@ function makeSample() {
   g.fillStyle = '#E8B994'; g.beginPath(); g.ellipse(800, 600, 150, 175, 0, 0, 7); g.fill();
   g.fillStyle = '#3A2A22'; g.beginPath(); g.ellipse(800, 520, 165, 120, 0, Math.PI, 0); g.fill();
   g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '500 44px "Noto Sans TC", sans-serif'; g.fillText('範例圖片：試著把人物切出來', 60, 100);
-  loadImageSrc(c.toDataURL('image/png'), 'sample', true);
-  // Pre-draw an example cut around the figure once loaded
-  const wait = setInterval(() => { if (S.img && S.sample) { clearInterval(wait);
+  // Pre-draw an example cut around the figure once loaded (skipped if the user opened their own image first)
+  loadImageSrc(c.toDataURL('image/png'), 'sample', true, () => {
     const pts = []; const cx = 800;
     for (let a = Math.PI; a <= 2 * Math.PI + .001; a += Math.PI / 24) pts.push([cx + 175 * Math.cos(a), 560 + 215 * Math.sin(a)]);
     pts.push([975, 700], [1040, 810], [1095, 960], [1100, 1200], [500, 1200], [505, 960], [560, 810], [625, 700]);
-    S.shapes = [pts]; push(); } }, 30);
+    S.shapes = [pts]; push();
+  });
 }
 
 /* ---------- view ---------- */
@@ -277,10 +288,13 @@ function resize() {
   const r = stage.getBoundingClientRect();
   cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
   dirty = true;
+  if (pendingFit && r.width && r.height) { pendingFit = false; fit(); }
 }
+let pendingFit = false;
 function fit() {
   if (!S.img) return;
   const r = stage.getBoundingClientRect();
+  if (!r.width || !r.height) { pendingFit = true; return; } // hidden tab or not laid out yet: fit on next resize
   const s = Math.min(r.width / S.iw, r.height / S.ih) * 0.9;
   S.v = { s, x: (r.width - S.iw * s) / 2, y: (r.height - S.ih * s) / 2 }; dirty = true; ui();
 }
@@ -624,8 +638,9 @@ $('export').onclick = async () => {
     toast('匯出失敗，圖片可能太大。試著關掉其他分頁，或換一張小一點的圖。');
   } finally { btn.disabled = false; ui(); }
 };
-$('mclose').onclick = () => { $('modal').hidden = true; };
-$('modal').onclick = e => { if (e.target === $('modal')) $('modal').hidden = true; };
+function closeModal() { $('modal').hidden = true; const u = $('mimg').src; if (u.startsWith('blob:')) { $('mimg').removeAttribute('src'); URL.revokeObjectURL(u); } }
+$('mclose').onclick = closeModal;
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
 
 let tt = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3800); }
