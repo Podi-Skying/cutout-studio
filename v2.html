@@ -145,6 +145,18 @@ summary .val{margin-left:auto;font-weight:400}
 @keyframes pop-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);
   padding:9px 14px;border-radius:10px;font-size:13px;max-width:calc(100% - 32px);z-index:40;box-shadow:var(--shadow)}
+.lt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.lt-cards button{flex-direction:column;gap:6px;padding:8px 4px;border:1px solid var(--line);font-size:12.5px;min-height:0}
+.lt-cards button[aria-pressed="true"]{background:var(--soft);color:var(--ink);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.lt-cards svg{width:44px;height:30px}
+.dims{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px;margin-top:10px}
+.dims dt{color:var(--muted)}.dims dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pop .actions{display:flex;gap:8px;margin-top:14px}
+.pop .actions button{flex:1;justify-content:center}
+.rec{font-size:11px;color:var(--muted);font-weight:400}
+.empty-note{font-size:13px;color:var(--muted);line-height:1.6;padding:16px}
+.multi{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.multi button{border:1px solid var(--line)}
 @media (max-width:760px){
   .app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;grid-template-areas:"bar" "stage" "side"}
   .tl{display:none}
@@ -204,19 +216,20 @@ summary .val{margin-left:auto;font-weight:400}
       <button id="zout" title="縮小" aria-label="縮小">−</button>
       <span class="mono" id="zval">100%</span>
       <button id="zin" title="放大" aria-label="放大">＋</button>
-      <button id="zfit" title="符合視窗 (0)">符合</button>
+      <button id="zfit" title="完整顯示畫布 (0)">符合畫布</button>
     </div>
     <div class="corner r glass">
       <button id="canvas-chip" class="mono" title="畫布尺寸（按一下調整）"></button>
     </div>
-    <div class="status glass idle" id="status" role="status"></div>
+    <div class="status glass idle" id="status" role="status" aria-live="polite"></div>
 
     <div class="empty" id="empty">
       <div class="card glass">
-        <strong>開始合成</strong>
-        <span class="note" style="margin:0">一次選多張圖片，或直接拖進來、貼上（Ctrl/⌘+V）。</span>
-        <label class="btn primary" for="file">選擇圖片</label>
-        <button id="sample">用範例圖片試試</button>
+        <strong>開始合成圖片</strong>
+        <span class="note" style="margin:0">一次選取多張圖片，或拖曳到這裡</span>
+        <label class="btn primary" for="file" style="padding:10px 20px">新增圖片</label>
+        <span class="note" style="margin:0">支援 JPG、PNG・也可以直接貼上（Ctrl/⌘+V）</span>
+        <span class="note" style="margin:0">圖片只在瀏覽器中處理，不會上傳</span>
       </div>
     </div>
     <div class="drop" id="drop" hidden>放開即可新增圖片</div>
@@ -234,10 +247,14 @@ summary .val{margin-left:auto;font-weight:400}
       <p class="note" id="lempty" style="margin:0">還沒有圖層。</p>
     </div>
 
-    <div class="blk">
+    <p class="empty-note" id="insp-empty">新增圖片後，這裡會顯示圖層和相關設定。</p>
+    <div class="blk" id="ctx-blk">
       <p class="ctx-title" id="ctx-title">整張作品</p>
       <p class="ctx-sub" id="ctx-sub"></p>
 
+      <div class="multi" id="ctx-multi" hidden>
+        <button id="m-align">對齊</button><button id="m-dist">平均分布</button><button id="m-dup">複製</button><button id="m-del" class="danger">刪除</button>
+      </div>
       <div id="ctx-layer">
         <div class="field">
           <div class="row"><span>大小</span><span class="val" id="sc-v">—</span></div>
@@ -257,20 +274,24 @@ summary .val{margin-left:auto;font-weight:400}
         <label class="switch">自動把白色背景變透明<input type="checkbox" id="wb-on" role="switch"></label>
         <div id="wb-opts" hidden>
           <div class="field"><div class="row"><span>白色容差</span><span class="val" id="wb-tolv">20</span></div>
-            <input id="wb-tol" type="range" min="0" max="100" step="1" value="20" aria-label="白色容差"></div>
+            <input id="wb-tol" type="range" min="0" max="100" step="1" value="20" aria-label="白色容差">
+            <p class="note" id="wb-tol-note" style="margin-top:2px"></p></div>
           <div class="seg" style="margin-top:12px" role="group" aria-label="背景判定">
-            <button id="wb-edge" aria-pressed="true" title="只移除和圖片邊緣相連的白色">連接邊界</button>
+            <button id="wb-edge" aria-pressed="true" title="只移除和圖片邊緣相連的白色">連接邊界<span class="rec">建議</span></button>
             <button id="wb-all" title="移除所有符合的白色">全圖白色</button>
           </div>
           <div class="field"><div class="row"><span>邊緣柔化</span><span class="val" id="wb-softv">1 px</span></div>
             <input id="wb-soft" type="range" min="0" max="5" step="1" value="1" aria-label="邊緣柔化"></div>
+          <div class="seg" style="margin-top:12px" role="group" aria-label="比較">
+            <button id="wb-before">處理前</button><button id="wb-after" aria-pressed="true">處理後</button>
+          </div>
         </div>
         <p class="note" id="wb-note"></p>
       </div>
     </details>
 
     <details id="d-mask">
-      <summary>遮罩<span class="val" id="mask-state"></span></summary>
+      <summary><span id="mask-title">遮罩</span><span class="val" id="mask-state"></span></summary>
       <div class="dbody">
         <p class="note" id="mask-target-note" style="margin:0 0 10px"></p>
         <div class="seg" role="group" aria-label="裁切方式">
@@ -316,20 +337,21 @@ summary .val{margin-left:auto;font-weight:400}
     <details id="d-layout">
       <summary>自動排版</summary>
       <div class="dbody">
-        <div class="seg" role="group" aria-label="版型">
-          <button data-lt="grid" aria-pressed="true">網格</button>
-          <button data-lt="rows">等高</button>
-          <button data-lt="collage">拼貼</button>
+        <div class="lt-cards" role="group" aria-label="版型">
+          <button data-lt="grid" aria-pressed="true" title="整齊的行列"><svg viewBox="0 0 44 30" fill="currentColor" opacity=".55" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="1.5"/><rect x="16" y="2" width="12" height="12" rx="1.5"/><rect x="30" y="2" width="12" height="12" rx="1.5"/><rect x="2" y="16" width="12" height="12" rx="1.5"/><rect x="16" y="16" width="12" height="12" rx="1.5"/><rect x="30" y="16" width="12" height="12" rx="1.5"/></svg>網格</button>
+          <button data-lt="rows" title="每一列高度一致"><svg viewBox="0 0 44 30" fill="currentColor" opacity=".55" aria-hidden="true"><rect x="2" y="2" width="18" height="12" rx="1.5"/><rect x="22" y="2" width="9" height="12" rx="1.5"/><rect x="33" y="2" width="9" height="12" rx="1.5"/><rect x="2" y="16" width="10" height="12" rx="1.5"/><rect x="14" y="16" width="28" height="12" rx="1.5"/></svg>等高</button>
+          <button data-lt="collage" title="依圖片比例緊密排列"><svg viewBox="0 0 44 30" fill="currentColor" opacity=".55" aria-hidden="true"><rect x="2" y="2" width="12" height="16" rx="1.5"/><rect x="2" y="20" width="12" height="8" rx="1.5"/><rect x="16" y="2" width="12" height="9" rx="1.5"/><rect x="16" y="13" width="12" height="15" rx="1.5"/><rect x="30" y="2" width="12" height="20" rx="1.5"/><rect x="30" y="24" width="12" height="4" rx="1"/></svg>拼貼</button>
         </div>
         <div class="row2">
           <div><span class="lbl" id="lt-cols-l">欄數</span><select id="lt-cols"></select></div>
           <div><span class="lbl">間距 px</span><input id="lt-gap" type="number" min="0" max="1000" value="24"></div>
         </div>
         <span class="lbl">外圍留白 px</span><input id="lt-pad" type="number" min="0" max="2000" value="48">
-        <label class="check"><input type="checkbox" id="lt-uniform" checked>統一縮放到格子大小</label>
+        <span class="lbl">進階選項</span>
+        <label class="check" style="margin-top:0"><input type="checkbox" id="lt-uniform" checked>統一縮放到格子大小</label>
         <label class="check"><input type="checkbox" id="lt-fill">填滿格子並裁切</label>
-        <button class="primary" id="lt-apply" style="margin-top:12px;width:100%;justify-content:center">套用排版</button>
-        <p class="note">只改位置和大小，不改圖片；之後仍可手動調整。</p>
+        <p class="note">套用後會改變可見圖層的位置和大小（不改圖片），可按復原還原，之後仍可手動調整。上面的參數只用於下一次套用，不在復原範圍內。</p>
+        <button class="primary" id="lt-apply" style="margin-top:10px;width:100%;justify-content:center">套用排版</button>
       </div>
     </details>
 
@@ -370,9 +392,11 @@ summary .val{margin-left:auto;font-weight:400}
   <div class="seg" role="group" aria-label="輸出倍率">
     <button data-sc="0.5">0.5×</button><button data-sc="1" aria-pressed="true">1×</button><button data-sc="2">2×</button>
   </div>
+  <dl class="dims"><dt>寬度</dt><dd id="ex-w"></dd><dt>高度</dt><dd id="ex-h"></dd></dl>
   <label class="check"><input type="checkbox" id="ex-trim">裁掉多餘的透明邊</label>
-  <p class="note mono" id="ex-info"></p>
-  <button class="primary" id="ex-go" style="margin-top:12px;width:100%;justify-content:center">下載 PNG</button>
+  <p class="note">只匯出可見圖層・透明背景 PNG・預覽背景和選取框不會匯出</p>
+  <p class="warn" id="ex-info" hidden></p>
+  <div class="actions"><button id="ex-cancel" class="quiet">取消</button><button class="primary" id="ex-go">下載 PNG</button></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -385,6 +409,7 @@ const LAYER_MAX_AREA = 16e6, LAYER_MAX_SIDE = 8192; // decoded image cap per lay
 const CANVAS_MAX_SIDE = 8192, EXPORT_MAX_SIDE = 16384, EXPORT_MAX_AREA = 50e6;
 const PREVIEW_MAX = 2048; // longest side of preview renders
 const HIST_MAX = 80;
+const PROJECT_MAX_AREA = 120e6; // decoded pixels across all images in the project (~480 MB of RGBA)
 
 /* ---------- state ----------
    P is the project: plain, serialisable data only (history snapshots are JSON of it).
@@ -553,24 +578,25 @@ const hasMask = m => m.shapes.length > 0;
 const clipOf = L => L.clip || [0, 0, L.w, L.h];
 // The layer's pixels after white removal, cell clip and mask, at scale k of its source size.
 // Returns the plain source when nothing applies, so untouched layers cost no extra memory.
-function renderLayer(L, k) {
-  const s = sources.get(L.src);
-  if (!L.wb.on && !hasMask(L.mask) && !L.clip) return { img: s.img, k: 1 };
+function renderLayer(L, k, noWB) {
+  const s = sources.get(L.src), wb = L.wb.on && !noWB;
+  if (!wb && !hasMask(L.mask) && !L.clip) return { img: s.img, k: 1 };
   const W = Math.max(1, Math.round(L.w * k)), H = Math.max(1, Math.round(L.h * k));
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
-  g.drawImage(L.wb.on ? wbFor(L) : s.img, 0, 0, W, H);
+  g.drawImage(wb ? wbFor(L) : s.img, 0, 0, W, H);
   if (L.clip) { const [a, b, cw, chh] = L.clip; g.globalCompositeOperation = 'destination-in'; g.fillRect(a * k, b * k, cw * k, chh * k); }
   if (hasMask(L.mask)) { g.globalCompositeOperation = 'destination-in'; g.drawImage(maskCanvas(L.mask, L.w, L.h, k), 0, 0); }
   return { img: c, k };
 }
 const previewCache = new Map(); // layer id → { key, img, k }
 function layerPreview(L) {
-  const key = JSON.stringify([L.src, L.wb.on && L.wb, L.mask, L.clip]);
+  const before = UI.before && L.wb.on && (!sel.size || sel.has(L.id)); // 「處理前」 shows the selected layers without white removal
+  const key = JSON.stringify([L.src, L.wb.on && !before && L.wb, L.mask, L.clip]);
   const hit = previewCache.get(L.id);
   if (hit && hit.key === key) return hit;
   const k = Math.min(1, PREVIEW_MAX / Math.max(L.w, L.h));
-  const r = renderLayer(L, k); r.key = key; previewCache.set(L.id, r); return r;
+  const r = renderLayer(L, k, before); r.key = key; previewCache.set(L.id, r); return r;
 }
 const isNative = L => Math.abs(L.t.s - 1) < 1e-6 && Math.abs(L.t.r) < 1e-9;
 function drawLayer(g, L, k, r) {
@@ -594,7 +620,7 @@ function renderComposite(k, exportMode, raw) {
   for (const L of P.layers) if (L.visible && sources.has(L.src)) drawLayer(g, L, k, exportMode ? renderLayer(L, 1) : layerPreview(L));
   if (raw) return c;
   let out = c;
-  if (P.composite.wb.on) out = whiteRemove(out, W, H, { ...P.composite.wb, soft: Math.round(P.composite.wb.soft * Math.min(1, k)) });
+  if (P.composite.wb.on && !(UI.before && !exportMode && !sel.size)) out = whiteRemove(out, W, H, { ...P.composite.wb, soft: Math.round(P.composite.wb.soft * Math.min(1, k)) });
   if (hasMask(P.composite.mask)) {
     const m = maskCanvas(P.composite.mask, P.canvas.width, P.canvas.height, k);
     const og = out.getContext('2d'); og.globalCompositeOperation = 'destination-in'; og.drawImage(m, 0, 0); og.globalCompositeOperation = 'source-over';
@@ -763,7 +789,7 @@ async function addFiles(list) {
   if (bad) toast(`有 ${bad} 個檔案不是 JPG 或 PNG，已略過。`);
   if (!ok.length) return;
   UI.busy += ok.length; renderLayerList();
-  const failed = [], added = [];
+  const failed = [], added = [], overBudget = [];
   for (let i = 0; i < ok.length; i++) {
     const f = ok[i], name = f.name || `貼上的圖片 ${i + 1}.png`;
     setStatus(`載入圖片 ${i + 1} / ${ok.length}：${name}`);
@@ -772,19 +798,23 @@ async function addFiles(list) {
       if (P.canvas.auto && !P.layers.length && ok.length === 1) { // a single first image sets the canvas to its size
         P.canvas.width = Math.min(CANVAS_MAX_SIDE, d.w); P.canvas.height = Math.min(CANVAS_MAX_SIDE, d.h); fit();
       }
+      const used = new Set(P.layers.map(l => l.src)); let area = 0; for (const sid of used) { const x = sources.get(sid); if (x) area += x.w * x.h; }
+      if (area + d.w * d.h > PROJECT_MAX_AREA) { overBudget.push(name); continue; }
       const id = newId('src');
       sources.set(id, { img: d.img, w: d.w, h: d.h, name, thumb: makeThumb(d.img, d.w, d.h) });
       const L = addLayerFromSource(id, name, added.length % 8);
       if (d.w !== d.ow) toast(`${name} 太大（${d.ow}×${d.oh}），已縮成 ${d.w}×${d.h}。`);
       added.push(L);
     } catch (err) { failed.push(name); }
-    UI.busy--; renderLayerList();
+    finally { UI.busy--; renderLayerList(); }
     await new Promise(r => setTimeout(r, 0)); // keep the page responsive between images
   }
   P.canvas.auto = false;
   if (added.length) { sel = new Set(added.map(l => l.id)); P.activeLayerId = added[added.length - 1].id; if (UI.tool !== 'select' && added.length > 1) setTool('select'); push(); }
-  setStatus(failed.length ? `已新增 ${added.length} 張，${failed.length} 張無法開啟：${failed.join('、')}` : `已新增 ${added.length} 張圖片`);
-  if (failed.length) toast(`${failed.length} 張圖片無法開啟（檔案可能損壞）。其他圖片不受影響。`);
+  const problems = [failed.length && `${failed.length} 張無法開啟（檔案可能損壞）：${failed.join('、')}`,
+    overBudget.length && `${overBudget.length} 張超過專案記憶體上限（全部圖片約 ${PROJECT_MAX_AREA / 1e6} MP）未加入：${overBudget.join('、')}。可先刪除部分圖層`].filter(Boolean);
+  setStatus(`已新增 ${added.length} 張圖片` + (problems.length ? `，${failed.length + overBudget.length} 張未加入` : ''));
+  if (problems.length) toast(problems.join('。') + '。其他圖片不受影響。');
 }
 $('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
 let dragDepth = 0;
@@ -817,21 +847,19 @@ function sampleFiles() {
     }, '範例-星星.png')
   ]);
 }
-$('sample').onclick = async () => addFiles(await sampleFiles());
 
 /* ---------- layer operations ---------- */
 function setActive(id, additive) {
   if (additive) { if (sel.has(id)) { sel.delete(id); if (P.activeLayerId === id) P.activeLayerId = [...sel].pop() || null; } else { sel.add(id); P.activeLayerId = id; } }
   else { sel = new Set(id ? [id] : []); P.activeLayerId = id; }
-  UI.sel = -1; UI.draft = null; dirty = true; sceneDirty = true; renderLayerList(); ui();
+  UI.sel = -1; UI.draft = null; UI.before = false; dirty = true; sceneDirty = true; renderLayerList(); ui();
 }
 function deleteSelected() {
   if (!sel.size) return;
   P.layers = P.layers.filter(l => !sel.has(l.id));
   for (const id of sel) previewCache.delete(id);
-  sel = new Set(); P.activeLayerId = P.layers.length ? P.layers[P.layers.length - 1].id : null;
-  if (P.activeLayerId) sel.add(P.activeLayerId);
-  push();
+  const n = sel.size; sel = new Set(); P.activeLayerId = null; // nothing selected after deleting, so nothing else is edited by accident
+  push(); toast(`已刪除 ${n} 個圖層。按 Ctrl/⌘+Z 可以復原。`);
 }
 function duplicateSelected() {
   const out = [];
@@ -950,7 +978,7 @@ function applyLayout(silent) {
       for (const [L, c, , h] of cells) { place(L, x0 + c * (cw * k + gap), y0 + ys[c], cw * k, h * k); ys[c] += h * k + gap; }
     }
     push();
-    if (!silent) setStatus(`已套用${{ grid: '網格', rows: '等高', collage: '拼貼' }[o.type]}排版（${n} 個圖層）`);
+    if (!silent) toast(`已套用${{ grid: '網格', rows: '等高', collage: '拼貼' }[o.type]}排版（${n} 個圖層）。按 Ctrl/⌘+Z 可以復原。`);
   } catch (err) {
     restore(before);
     toast(`排版失敗，已保留原本版面：${err.message || '未知錯誤'}`);
@@ -1215,28 +1243,36 @@ $('mm-remove').onclick = () => { const m = curMask(); if (m && m.mode !== 'remov
 $('mf').oninput = e => { const m = curMask(); if (!m) return; m.feather = +e.target.value; ui(); quickScene(); };
 $('mf').onchange = () => { if (curMask()) push(); };
 $('ghost').onchange = e => { UI.ghost = e.target.checked; sceneDirty = dirty = true; };
-$('mask-reset').onclick = () => { const m = curMask(); if (!m) return; if (m.shapes.length || m.mode !== 'keep' || m.feather) { m.shapes = []; m.mode = 'keep'; m.feather = 0; UI.sel = -1; push(); } };
+$('mask-reset').onclick = () => { const m = curMask(); if (!m.shapes.length && m.mode === 'keep' && !m.feather) return; m.shapes = []; m.mode = 'keep'; m.feather = 0; UI.sel = -1; push(); toast('已清除遮罩。按 Ctrl/⌘+Z 可以復原。'); };
 // white background removal
 const curWB = () => active()?.wb || P.composite.wb;
+const wbAll = () => sel.size > 1 ? selected().map(l => l.wb) : [curWB()]; // settings shown from the active layer, applied to every selected layer
+const setWB = (k, v) => { for (const o of wbAll()) o[k] = v; };
 function wbChanged(commit) { setStatus('處理白色背景…'); sceneDirty = dirty = true; ui();
   if (commit) requestAnimationFrame(() => {
     if (buildScene()) { push(); setStatus('白色背景已更新'); }
     else toast('無法移除白色背景：圖片太大或記憶體不足。請刪除部分圖層或換小一點的圖。');
   }); }
-$('wb-on').onchange = e => { curWB().on = e.target.checked; wbChanged(true); };
+$('wb-on').onchange = e => { setWB('on', e.target.checked); if (!e.target.checked) UI.before = false; wbChanged(true); };
 let wbT = 0;
-$('wb-tol').oninput = e => { const o = curWB(); if (!o) return; o.tol = +e.target.value; ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
-$('wb-soft').oninput = e => { const o = curWB(); if (!o) return; o.soft = +e.target.value; ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
-$('wb-tol').onchange = $('wb-soft').onchange = () => { if (curWB()) wbChanged(true); };
-$('wb-edge').onclick = () => { const o = curWB(); if (o && o.mode !== 'edge') { o.mode = 'edge'; wbChanged(true); } };
-$('wb-all').onclick = () => { const o = curWB(); if (o && o.mode !== 'all') { o.mode = 'all'; wbChanged(true); } };
+$('wb-tol').oninput = e => { setWB('tol', +e.target.value); ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
+$('wb-soft').oninput = e => { setWB('soft', +e.target.value); ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
+$('wb-tol').onchange = $('wb-soft').onchange = () => wbChanged(true);
+$('wb-edge').onclick = () => { setWB('mode', 'edge'); wbChanged(true); };
+$('wb-all').onclick = () => { setWB('mode', 'all'); wbChanged(true); };
+$('wb-before').onclick = () => { UI.before = true; sceneDirty = dirty = true; ui(); };
+$('wb-after').onclick = () => { UI.before = false; sceneDirty = dirty = true; ui(); };
+// multi-selection shortcuts
+const openSection = id => { $(id).open = true; $(id).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+$('m-align').onclick = () => openSection('d-arrange'); $('m-dist').onclick = () => openSection('d-arrange');
+$('m-dup').onclick = duplicateSelected; $('m-del').onclick = deleteSelected;
 // export
 document.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => { UI.exportScale = +b.dataset.sc; ui(); }));
 $('ex-trim').onchange = e => { UI.trim = e.target.checked; ui(); };
 // export popover: opens from (and is anchored to) the export button
 function setPop(open) {
   const pop = $('ex-pop'), b = $('export');
-  if (open) { const r = b.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(12, innerWidth - r.right) + 'px'; ui(); }
+  if (open) { UI.exportErr = ''; const r = b.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(12, innerWidth - r.right) + 'px'; ui(); }
   pop.hidden = !open; b.setAttribute('aria-expanded', open);
   if (open) $('ex-go').focus();
 }
@@ -1271,8 +1307,7 @@ function renderLayerList() {
       b.onclick = e => { e.stopPropagation(); fn(); }; return b; };
     btns.append(
       mk(L.visible ? icon.eye : icon.eyeOff, L.visible ? '隱藏圖層' : '顯示圖層', () => { L.visible = !L.visible; push(); }),
-      mk(L.locked ? icon.lock : icon.unlock, L.locked ? '解除鎖定' : '鎖定圖層', () => { L.locked = !L.locked; push(); }),
-      mk(icon.del, '刪除圖層', () => { sel = new Set([L.id]); deleteSelected(); }, 'danger'));
+      mk(L.locked ? icon.lock : icon.unlock, L.locked ? '解除鎖定' : '鎖定圖層', () => { L.locked = !L.locked; push(); }));
     li.append(th, mid, btns);
     li.onclick = e => setActive(L.id, e.shiftKey || e.metaKey || e.ctrlKey);
     li.ondblclick = () => { setActive(L.id, false); renameActive(); };
@@ -1286,7 +1321,7 @@ function renderLayerList() {
     li.ondragend = () => { dragId = null; };
     ul.append(li);
   }
-  $('lempty').hidden = P.layers.length > 0 || UI.busy > 0;
+  $('lempty').hidden = true; // the inspector's empty note explains what to do when there are no layers
 }
 
 function ui() {
@@ -1300,14 +1335,21 @@ function ui() {
   $('canvas-chip').textContent = `${P.canvas.width} × ${P.canvas.height}`;
   $('canvas-state').textContent = `${P.canvas.width}×${P.canvas.height}`;
   // context: what the inspector and the cut tools act on right now
-  const target = sel.size > 1 ? `${sel.size} 個圖層` : one ? one.name : '整張作品';
-  $('pill').hidden = !n; $('pill-target').textContent = target; $('hint').textContent = HINTS[UI.tool];
-  $('ctx-title').textContent = target;
-  $('ctx-sub').textContent = !n ? '先新增圖片。' : sel.size > 1 ? '可以一起移動、對齊或平均分布。'
-    : one ? `${Math.round(one.w * one.t.s)} × ${Math.round(one.h * one.t.s)} px` : '沒有選取圖層時，遮罩和去白底會作用在整張作品上。';
-  $('ctx-layer').hidden = !hasSel; $('d-arrange').hidden = !hasSel;
-  $('d-layout').hidden = hasSel || n < 2; $('d-canvas').hidden = hasSel;
-  $('d-wb').hidden = $('d-mask').hidden = !n;
+  const multi = sel.size > 1, cut = CUT.includes(UI.tool);
+  const target = multi ? `${sel.size} 個圖層` : one ? one.name : '整張作品';
+  $('pill').hidden = !n;
+  $('pill-target').textContent = multi ? (cut && one ? `目前編輯：圖層「${one.name}」` : `目前選取：${sel.size} 個圖層`) : one ? `目前編輯：圖層「${one.name}」` : '目前編輯：整張作品';
+  $('hint').textContent = HINTS[UI.tool];
+  $('ctx-title').textContent = multi ? `已選取 ${sel.size} 個圖層` : target;
+  $('ctx-sub').textContent = multi ? '可以一起移動、對齊、平均分布、複製或刪除；去白底會套用到全部選取的圖層。'
+    : one ? `${Math.round(one.w * one.t.s)} × ${Math.round(one.h * one.t.s)} px` + (one.locked ? '・已鎖定，不能在畫布上移動或改遮罩' : '')
+    : '沒有選取圖層：遮罩和去白底會作用在整張作品上。';
+  const visN = P.layers.filter(l => l.visible).length;
+  $('insp-empty').hidden = n > 0; $('ctx-blk').hidden = !n;
+  $('ctx-multi').hidden = !multi; $('ctx-layer').hidden = !hasSel; $('d-arrange').hidden = !hasSel;
+  $('d-layout').hidden = hasSel || visN < 2; $('d-canvas').hidden = hasSel || !n;
+  $('d-wb').hidden = !n; $('d-mask').hidden = !n || multi;
+  $('m-dist').disabled = sel.size < 3;
   $('al-note').textContent = sel.size > 1 ? '對齊選取範圍' : '對齊畫布';
   if (document.activeElement !== $('cw') && document.activeElement !== $('ch') && !$('cw').dataset.fit) { $('cw').value = P.canvas.width; $('ch').value = P.canvas.height; }
   // layer actions
@@ -1323,7 +1365,9 @@ function ui() {
   const m = curMask();
   $('mask-target-note').textContent = one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。`
     : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。';
+  $('mask-title').textContent = one ? '圖層遮罩' : '整體遮罩';
   $('mask-state').textContent = m.shapes.length ? `${m.shapes.length} 個形狀` : '';
+  $('mask-reset').disabled = !m.shapes.length && m.mode === 'keep' && !m.feather;
   $('mm-keep').setAttribute('aria-pressed', m.mode === 'keep'); $('mm-remove').setAttribute('aria-pressed', m.mode === 'remove');
   $('mf').value = m.feather; $('mf-v').textContent = m.feather + ' px';
   // white background
@@ -1331,9 +1375,12 @@ function ui() {
   $('wb-on').checked = o.on; $('wb-opts').hidden = !o.on; $('wb-state').textContent = o.on ? '開' : '';
   $('wb-tol').value = o.tol; $('wb-tolv').textContent = o.tol; $('wb-soft').value = o.soft; $('wb-softv').textContent = o.soft + ' px';
   $('wb-edge').setAttribute('aria-pressed', o.mode === 'edge'); $('wb-all').setAttribute('aria-pressed', o.mode === 'all');
-  $('wb-note').textContent = !one ? '作用在整張作品上，無法分辨不同物件：物件含白色或彼此相連時可能被誤刪。建議先選圖層，個別去背。'
-    : o.on && o.mode === 'all' ? '全圖模式可能誤刪白色衣物、眼睛或商品細節。' : '';
-  $('wb-note').className = !one || o.on && o.mode === 'all' ? 'warn' : 'note'; $('wb-note').hidden = !$('wb-note').textContent;
+  $('wb-tol-note').textContent = `R、G、B 都 ≥ ${Math.ceil(255 - o.tol * 1.6)} 的顏色算白色` + (o.tol ? '' : '（只有純白）');
+  $('wb-before').setAttribute('aria-pressed', !!UI.before); $('wb-after').setAttribute('aria-pressed', !UI.before);
+  $('wb-note').textContent = multi ? `會套用到全部 ${sel.size} 個選取的圖層。` + (o.on && o.mode === 'all' ? '全圖模式可能誤刪白色細節。' : '')
+    : !one ? '作用在整張作品上，無法分辨不同物件：物件含白色或彼此相連時可能被誤刪。建議先選圖層，個別去背。'
+    : o.on && o.mode === 'all' ? '全圖模式可能誤刪物件裡的白色細節，例如白色衣物、眼睛或商品。' : '';
+  $('wb-note').className = !multi && (!one || o.on && o.mode === 'all') ? 'warn' : 'note'; $('wb-note').hidden = !$('wb-note').textContent;
   // layout
   document.querySelectorAll('[data-lt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lt === P.layout.type));
   const cols = $('lt-cols'), want = Math.max(1, Math.min(12, n || 1));
@@ -1341,36 +1388,49 @@ function ui() {
   cols.value = P.layout.cols <= want ? P.layout.cols : 0;
   $('lt-cols-l').textContent = P.layout.type === 'rows' ? '欄數（不適用）' : '欄數'; cols.disabled = P.layout.type === 'rows';
   $('lt-uniform').disabled = P.layout.fill; $('lt-gap').value = P.layout.gap; $('lt-pad').value = P.layout.pad;
-  $('lt-uniform').checked = P.layout.uniform; $('lt-fill').checked = P.layout.fill; $('lt-apply').disabled = !n;
+  $('lt-uniform').checked = P.layout.uniform; $('lt-fill').checked = P.layout.fill; $('lt-apply').disabled = visN < 2;
   // export
   document.querySelectorAll('[data-sc]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.sc === UI.exportScale));
   const ew = Math.round(P.canvas.width * UI.exportScale), eh = Math.round(P.canvas.height * UI.exportScale);
   const enlarged = P.layers.filter(l => l.visible && l.t.s * UI.exportScale > 1.0001).length;
-  $('ex-go').disabled = !P.layers.some(l => l.visible);
-  $('ex-info').textContent = (!P.layers.some(l => l.visible) && n ? '所有圖層都隱藏了，沒有內容可以匯出。' : '') + `輸出 ${ew} × ${eh} px${UI.trim ? '（再裁掉透明邊）' : ''}，PNG 透明背景` + (ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE ? '。超過上限，請降低倍率。' : '')
-    + (enlarged ? `。注意：有 ${enlarged} 個圖層會被放大超過原始像素，看起來會比較模糊。` : '');
+  const over = ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE;
+  $('ex-w').textContent = `${ew} px`; $('ex-h').textContent = `${eh} px` + (UI.trim ? '（裁透明邊前）' : '');
+  const msgs = [!visN && n && '所有圖層都隱藏了，沒有內容可以匯出。請先顯示至少一個圖層。',
+    over && `超過輸出上限（邊長 ${EXPORT_MAX_SIDE} px、約 ${EXPORT_MAX_AREA / 1e6} MP）。請選較小的倍率，或縮小畫布。`,
+    enlarged && `有 ${enlarged} 個圖層會被放大超過原始像素，看起來會比較模糊。`, UI.exportErr].filter(Boolean);
+  $('ex-info').textContent = msgs.join(' '); $('ex-info').hidden = !msgs.length;
+  if (!UI.exporting) { $('ex-go').disabled = !visN || over; $('ex-go').textContent = UI.exportErr ? '重新嘗試' : '下載 PNG'; }
+  $('export').title = n ? '匯出透明 PNG' : '先新增圖片才能匯出';
 }
 
 /* ---------- export ---------- */
-function alphaBox(c) {
-  const g = c.getContext('2d', { willReadFrequently: true }), { width: w, height: h } = c, d = g.getImageData(0, 0, w, h).data;
+// Bounding box of non-transparent pixels. Only the area the visible layers can cover is read:
+// masks, feather and white removal only ever remove pixels inside each layer's own rectangle.
+function alphaBox(c, k) {
+  const vis = P.layers.filter(l => l.visible); if (!vis.length) return null;
+  const [p0, q0, p1, q1] = aabb(vis);
+  const x0 = Math.max(0, Math.floor(p0 * k) - 1), y0 = Math.max(0, Math.floor(q0 * k) - 1);
+  const x1 = Math.min(c.width, Math.ceil(p1 * k) + 1), y1 = Math.min(c.height, Math.ceil(q1 * k) + 1);
+  if (x1 <= x0 || y1 <= y0) return null;
+  const w = x1 - x0, h = y1 - y0, d = c.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, w, h).data;
   let a = w, b = h, e = -1, f = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
-  return e >= 0 ? [a, b, e - a + 1, f - b + 1] : null;
+  return e >= 0 ? [x0 + a, y0 + b, e - a + 1, f - b + 1] : null;
 }
 $('export').onclick = () => setPop($('ex-pop').hidden);
+$('ex-cancel').onclick = () => { setPop(false); $('export').focus(); };
 $('ex-go').onclick = async () => {
-  if (!P.layers.length) return;
-  setPop(false);
+  if (!P.layers.length || UI.exporting) return;
+  UI.exportErr = '';
   const k = UI.exportScale, W = Math.round(P.canvas.width * k), H = Math.round(P.canvas.height * k);
   if (W * H > EXPORT_MAX_AREA || Math.max(W, H) > EXPORT_MAX_SIDE) { toast(`輸出 ${W}×${H} 太大（上限約 ${EXPORT_MAX_AREA / 1e6} MP）。請選較小的倍率或縮小畫布。`); return; }
   if (!P.layers.some(l => l.visible)) { toast('所有圖層都隱藏了，沒有內容可以匯出。請先顯示至少一個圖層。'); return; }
-  const btn = $('export'); btn.disabled = true; setStatus(`匯出中（${W}×${H}）…`);
+  const btn = $('ex-go'); UI.exporting = true; btn.disabled = true; btn.textContent = '匯出中…'; setStatus(`匯出中（${W}×${H}）…`);
   await new Promise(r => setTimeout(r, 30));
   let url = null;
   try {
     let out = renderComposite(k, true);
-    if (UI.trim) { const bb = alphaBox(out); if (!bb) throw new Error('empty'); const c = document.createElement('canvas'); c.width = bb[2]; c.height = bb[3]; c.getContext('2d').drawImage(out, bb[0], bb[1], bb[2], bb[3], 0, 0, bb[2], bb[3]); out = c; }
+    if (UI.trim) { const bb = alphaBox(out, k); if (!bb) throw new Error('empty'); const c = document.createElement('canvas'); c.width = bb[2]; c.height = bb[3]; c.getContext('2d').drawImage(out, bb[0], bb[1], bb[2], bb[3], 0, 0, bb[2], bb[3]); out = c; }
     const blob = await new Promise((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/png'));
     const base = P.layers.length === 1 ? P.layers[0].name.replace(/\.[^.]+$/, '') + '_cutout' : 'cutout-studio-' + new Date().toISOString().slice(0, 10);
     const filename = base + '.png';
@@ -1379,12 +1439,13 @@ $('ex-go').onclick = async () => {
     setStatus(`已匯出 ${filename}（${out.width} × ${out.height} px，${(blob.size / 1024 / 1024).toFixed(1)} MB）`);
     const soft = P.layers.filter(l => l.visible && l.t.s * k > 1.0001).length;
     toast(`已下載 ${filename}（${out.width} × ${out.height} px）` + (soft ? `。有 ${soft} 個圖層被放大超過原始像素，會比較模糊。` : ''));
+    setPop(false);
   } catch (err) {
     const msg = err.message === 'empty' ? '裁到內容範圍後沒有任何可見像素。' : '可能是記憶體不足。請降低輸出倍率、縮小畫布，或關閉其他分頁後再試。';
-    setStatus('匯出失敗'); toast('匯出失敗：' + msg);
+    setStatus('匯出失敗'); UI.exportErr = '匯出失敗：' + msg;
   } finally {
     if (url) setTimeout(() => URL.revokeObjectURL(url), 10000);
-    btn.disabled = false; ui();
+    UI.exporting = false; ui();
   }
 };
 
@@ -1397,7 +1458,7 @@ function setStatus(msg) { // transient status near the bottom of the canvas; sta
 }
 
 // test hook for automated checks; read-only snapshot of the project
-window.__cutout = { project: () => JSON.parse(snap()), sel: () => [...sel], render: k => renderComposite(k, true), hist: () => ({ hi, n: hist.length }), toScreen: (x, y) => toS(x, y), source: id => sources.get(id)?.img };
+window.__cutout = { project: () => JSON.parse(snap()), sel: () => [...sel], render: k => renderComposite(k, true), hist: () => ({ hi, n: hist.length }), toScreen: (x, y) => toS(x, y), source: id => sources.get(id)?.img, sample: async () => addFiles(await sampleFiles()) };
 
 resize(); setTool('select'); push(); fit();
 })();
