@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cutout Studio v2</title>
+<title>Cutout Studio</title>
+<meta name="description" content="在瀏覽器裡完成人物去背、白色背景移除與多圖合成，匯出透明 PNG。圖片不會上傳。">
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="brand/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="brand/icon-512.png">
 <style>
 /* Layout: slim top bar; the canvas fills the window with a floating tool palette;
    one inspector on the right shows only what applies to the current selection
@@ -32,9 +36,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14p
 header{grid-area:bar;display:flex;align-items:center;gap:10px;
   padding-block:8px;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));
   background:var(--panel);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:8px;font-weight:650;letter-spacing:-.01em;margin-right:6px;white-space:nowrap}
-.brand svg{width:22px;height:22px}
-.brand small{font-weight:500;color:var(--muted);font-family:var(--mono);font-size:11px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.015em;margin-right:6px;white-space:nowrap;padding:4px 6px}
+.brand svg{width:28px;height:28px}
+.brand .b1{color:var(--ink)}.brand .b2{color:var(--cut)}
 .sep{flex:1}
 button,.btn{font:inherit;color:var(--ink);background:transparent;border:0;border-radius:9px;padding:7px 10px;cursor:pointer;
   display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:34px;line-height:1.2;
@@ -191,10 +195,17 @@ summary .val{margin-left:auto;font-weight:400}
 <body>
 <div class="app" id="app">
   <header>
-    <div class="brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 14 6l4 4L7 21H3z"/><path d="m14 6 2-2 4 4-2 2"/></svg>
-      <span>Cutout Studio</span><small>v2</small>
-    </div>
+    <button class="brand" id="brand" title="回到工作區（畫布符合視窗）" aria-label="Cutout Studio：回到工作區">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="15" y="4.5" width="44" height="42" rx="7" fill="#E9EDF2" stroke="#173B68" stroke-width="3"/>
+        <rect x="5" y="15.5" width="44" height="44" rx="7" fill="#FFFFFF" stroke="#173B68" stroke-width="3"/>
+        <path d="M36.5 18h6v6h-6zM42.5 24h4.5v6h-4.5zM36.5 30h6v6h-6z" fill="#E9EDF2"/>
+        <clipPath id="brand-card"><rect x="6.5" y="17" width="41" height="41" rx="5.5"/></clipPath>
+        <g clip-path="url(#brand-card)"><circle cx="24" cy="32" r="7.5" fill="#173B68"/><path d="M10 60c0-10.5 6.3-16 14-16s14 5.5 14 16z" fill="#173B68"/></g>
+        <path d="M7.2 58C7.2 48 12.5 42.6 18.7 41.4A10.6 10.6 0 1 1 29.3 41.4C35.5 42.6 40.8 48 40.8 58" fill="none" stroke="#D9A441" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="4.2 3.2"/>
+      </svg>
+      <span><span class="b1">Cutout</span> <span class="b2">Studio</span></span>
+    </button>
     <label class="btn primary" for="file" title="新增圖片（可多選）">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       <span class="tl">新增圖片</span>
@@ -1234,6 +1245,7 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 $('zin').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
 $('zout').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); };
 $('zfit').onclick = fit;
+$('brand').onclick = () => { fit(); $('inspector').scrollTo({ top: 0, behavior: 'smooth' }); };
 $('canvas-chip').onclick = () => { setActive(null, false); $('d-canvas').open = true; $('d-canvas').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('cw').focus({ preventScroll: true }); };
 document.querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => { P.layout.type = b.dataset.lt; ui(); }));
 $('lt-cols').onchange = e => { P.layout.cols = +e.target.value; };

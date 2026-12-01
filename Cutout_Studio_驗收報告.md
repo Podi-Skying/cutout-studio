@@ -1,4 +1,6 @@
-# Cutout Studio v2 最終驗收報告
+# Cutout Studio 最終驗收報告
+
+> 注意：本報告測試時的檔名是 `v2.html`。之後 v2 已成為唯一版本，改名為 `index.html`（網址 https://podi-skying.github.io/cutout-studio/ ），舊網址會自動轉址。
 
 - 日期：2026-12-01
 - 測試對象：公開網站 https://podi-skying.github.io/cutout-studio/v2.html （GitHub Pages）
