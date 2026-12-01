@@ -89,6 +89,7 @@ canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
   display:grid;place-items:center;font-size:18px;font-weight:500;color:var(--accent);pointer-events:none;z-index:5}
 /* inspector */
 .inspector{grid-area:side;background:var(--panel);border-left:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+.sheet-head{display:none}
 .blk{padding:14px 16px;border-bottom:1px solid var(--line)}
 .blk:last-child{border-bottom:0}
 .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -171,17 +172,29 @@ summary .val{margin-left:auto;font-weight:400}
 .multi{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .multi button{border:1px solid var(--line)}
 @media (max-width:760px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;grid-template-areas:"bar" "stage" "side"}
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr;grid-template-areas:"bar" "stage"}
   .tl{display:none}
   .brand span{display:none}
-  .inspector{border-left:0;border-top:1px solid var(--line);max-height:42vh;padding-bottom:env(safe-area-inset-bottom,0px)}
-  .palette{left:50%;top:auto;bottom:10px;transform:translateX(-50%);flex-direction:row}
+  /* bottom sheet: peek (one line), half, full; the canvas keeps the whole screen behind it */
+  .inspector{position:fixed;left:0;right:0;bottom:0;height:88vh;height:88dvh;z-index:20;border-left:0;
+    border-radius:16px 16px 0 0;border-top:1px solid var(--line);box-shadow:0 -6px 24px rgba(0,0,0,.18);
+    transform:translateY(var(--sheet-y,calc(100% - 64px)));will-change:transform;overflow:hidden;
+    padding-bottom:env(safe-area-inset-bottom,0px)}
+  .inspector.settling{transition:transform 340ms cubic-bezier(.2,.9,.25,1)}
+  .sheet-head{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 16px 10px;cursor:grab;touch-action:none;flex:none;
+    border-bottom:1px solid var(--line);user-select:none}
+  .grabber{width:38px;height:5px;border-radius:3px;background:var(--muted);opacity:.5}
+  .sheet-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+  .sheet-row b{font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sheet-row span{font-size:12px;color:var(--muted);white-space:nowrap}
+  .sheet-body{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+  #ctx-blk .ctx-title{display:none}
+  .palette{left:50%;top:auto;bottom:74px;transform:translateX(-50%);flex-direction:row}
   .palette .div{width:1px;height:auto;margin:6px 3px}
   .palette button{width:44px;height:44px}
   .corner{display:none}
-  .pill{top:8px;max-width:calc(100% - 24px)}
-  .pill span{display:none}
-  .status{bottom:66px;max-width:calc(100% - 24px)}
+  .pill{display:none!important}
+  .status{bottom:134px;max-width:calc(100% - 24px)}
   .llist{max-height:none}
   button,.btn{min-height:44px}
   .iconbtn{min-width:44px}
@@ -189,7 +202,7 @@ summary .val{margin-left:auto;font-weight:400}
   .lbtns button{min-height:44px;min-width:44px}
   .pop{left:12px!important;right:12px;width:auto}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.inspector.settling{transition:opacity 150ms ease!important}}
 @media (prefers-reduced-transparency:reduce){.glass{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (prefers-contrast:more){.glass{background:var(--panel);border-color:var(--ink)}}
 </style>
@@ -250,6 +263,11 @@ summary .val{margin-left:auto;font-weight:400}
   </div>
 
   <aside class="inspector" id="inspector" aria-label="檢視器">
+    <div class="sheet-head" id="sheet-head" role="button" tabindex="0" aria-expanded="false" aria-label="展開或收起設定面板">
+      <span class="grabber" aria-hidden="true"></span>
+      <div class="sheet-row"><b id="sheet-title">KT Cutout</b><span id="sheet-hint">向上拉開設定</span></div>
+    </div>
+    <div class="sheet-body" id="sheet-body">
     <div class="blk">
       <div class="hd"><h2>圖層</h2>
         <div class="row" style="gap:2px">
@@ -404,6 +422,7 @@ summary .val{margin-left:auto;font-weight:400}
 
     <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
       圖片只在你的瀏覽器裡處理，不會上傳或儲存。</div>
+    </div>
   </aside>
 </div>
 
@@ -671,8 +690,8 @@ let pendingFit = true;
 function fit() {
   const r = stage.getBoundingClientRect();
   if (!r.width || !r.height) { pendingFit = true; return; }
-  const bottom = 40;
-  const s = Math.min(r.width / P.canvas.width, (r.height - bottom) / P.canvas.height) * 0.9;
+  const bottom = phone() ? 140 : 40; // phones: peeking sheet + floating tool palette
+  const s = Math.min(r.width / P.canvas.width, (r.height - bottom) / P.canvas.height) * 0.92;
   V.s = s; V.x = (r.width - P.canvas.width * s) / 2; V.y = (r.height - bottom - P.canvas.height * s) / 2; dirty = true; ui();
 }
 function zoomAt(f, sx, sy) {
@@ -680,6 +699,67 @@ function zoomAt(f, sx, sy) {
   V.x = sx - (sx - V.x) * ns / V.s; V.y = sy - (sy - V.y) * ns / V.s; V.s = ns; dirty = true; ui();
 }
 new ResizeObserver(resize).observe(stage);
+
+/* ---------- phone bottom sheet ----------
+   Three detents: peek (title row only), half, full. The handle tracks the finger 1:1, resists past
+   the ends, and on release projects the flick's momentum to pick the detent; a grab mid-settle
+   starts from where the sheet is on screen. */
+const mqPhone = matchMedia('(max-width:760px)');
+const phone = () => mqPhone.matches;
+const sheet = { el: document.getElementById('inspector'), state: 'peek', y: null, drag: null };
+function sheetDetents() {
+  const h = sheet.el.offsetHeight, vh = innerHeight, hb = document.querySelector('header').getBoundingClientRect().bottom;
+  return { full: Math.max(0, hb + 8 - (vh - h)), half: Math.max(0, h - Math.round(vh * 0.48)), peek: h - 64 };
+}
+function sheetSet(y, animate) {
+  sheet.el.classList.toggle('settling', !!animate);
+  sheet.y = y; sheet.el.style.setProperty('--sheet-y', y + 'px');
+}
+function sheetTo(state, animate = true) {
+  if (!phone()) return;
+  sheet.state = state; sheetSet(sheetDetents()[state], animate);
+  const head = document.getElementById('sheet-head');
+  head.setAttribute('aria-expanded', state !== 'peek');
+  document.getElementById('sheet-hint').textContent = state === 'peek' ? '向上拉開設定' : state === 'half' ? '再往上拉看更多・往下收起' : '往下收起';
+  if (state === 'peek') document.getElementById('sheet-body').scrollTop = 0;
+}
+function sheetLiveY() { // presentation value, so a grab mid-animation never jumps
+  const m = getComputedStyle(sheet.el).transform;
+  return m && m !== 'none' ? new DOMMatrix(m).m42 : sheet.y ?? sheetDetents().peek;
+}
+(() => {
+  const head = document.getElementById('sheet-head');
+  const rubber = (over, dim) => (over * dim * 0.55) / (dim + 0.55 * Math.abs(over));
+  head.addEventListener('pointerdown', e => {
+    if (!phone()) return;
+    try { head.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+    const y0 = sheetLiveY(); sheetSet(y0, false);
+    sheet.drag = { start: e.clientY, y0, moved: false, hist: [[e.clientY, e.timeStamp]] };
+  });
+  head.addEventListener('pointermove', e => {
+    const d = sheet.drag; if (!d) return;
+    const dy = e.clientY - d.start; if (Math.abs(dy) > 6) d.moved = true;
+    const { full, peek } = sheetDetents(); let y = d.y0 + dy;
+    if (y < full) y = full - rubber(full - y, innerHeight); if (y > peek) y = peek + rubber(y - peek, innerHeight);
+    sheetSet(y, false);
+    d.hist.push([e.clientY, e.timeStamp]); if (d.hist.length > 6) d.hist.shift();
+  });
+  const end = e => {
+    const d = sheet.drag; if (!d) return; sheet.drag = null;
+    if (!d.moved) { sheetTo(sheet.state === 'peek' ? 'half' : 'peek'); return; } // tap toggles
+    const [a, b] = [d.hist[0], d.hist[d.hist.length - 1]], v = b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) * 1000 : 0; // px/s
+    const projected = sheet.y + (v / 1000) * 0.998 / (1 - 0.998) * 0.25; // Apple's projection, damped for a short sheet
+    const det = sheetDetents();
+    const best = Object.entries(det).sort((p, q) => Math.abs(p[1] - projected) - Math.abs(q[1] - projected))[0][0];
+    sheetTo(best);
+  };
+  head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sheetTo(sheet.state === 'peek' ? 'half' : 'peek'); } });
+  const sync = () => { if (phone()) sheetTo(sheet.state, false); else { sheet.el.classList.remove('settling'); sheet.el.style.removeProperty('--sheet-y'); } };
+  mqPhone.addEventListener?.('change', () => { sync(); fit(); });
+  addEventListener('resize', sync);
+  requestAnimationFrame(sync);
+})();
 
 /* ---------- drawing ---------- */
 let checker = null;
@@ -1027,6 +1107,7 @@ function needMaskTarget() {
   return mt;
 }
 cv.addEventListener('pointerdown', e => {
+  if (phone() && sheet.state !== 'peek') sheetTo('peek');
   try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
   const [sx, sy] = local(e); ptrs.set(e.pointerId, [sx, sy]);
   if (ptrs.size === 2) { // two fingers: zoom/pan the view, abandon any stroke
@@ -1402,6 +1483,7 @@ function ui() {
   $('pill-target').textContent = multi ? (cut && one ? `目前編輯：圖層「${one.name}」` : `目前選取：${sel.size} 個圖層`) : one ? `目前編輯：圖層「${one.name}」` : '目前編輯：整張作品';
   $('hint').textContent = HINTS[UI.tool];
   $('ctx-title').textContent = multi ? `已選取 ${sel.size} 個圖層` : target;
+  $('sheet-title').textContent = !n ? 'KT Cutout' : multi ? `已選取 ${sel.size} 個圖層` : one ? one.name : '整張作品';
   $('ctx-sub').textContent = multi ? '可以一起移動、對齊、平均分布、複製或刪除；去白底會套用到全部選取的圖層。'
     : one ? `${Math.round(one.w * one.t.s)} × ${Math.round(one.h * one.t.s)} px` + (one.locked ? '・已鎖定，不能在畫布上移動或改遮罩' : '')
     : '沒有選取圖層：遮罩和去白底會作用在整張作品上。';
