@@ -157,6 +157,13 @@ summary .val{margin-left:auto;font-weight:400}
 .menu{position:fixed;z-index:31;min-width:200px;padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);
   display:flex;flex-direction:column;gap:2px;transform-origin:top right;animation:pop-in 140ms cubic-bezier(.2,.8,.2,1)}
 .menu button{justify-content:flex-start;gap:10px}
+.colorgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:8px 0}
+.colorgrid .cs{width:100%;aspect-ratio:1;min-height:0;padding:0;border-radius:8px;border:1px solid var(--line)}
+.colorgrid .cs[aria-pressed="true"]{outline:2px solid var(--cut);outline-offset:2px;background-color:inherit}
+.custom{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.custom input[type=color]{width:52px;height:36px;min-height:0;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.menu .actions{display:flex;gap:8px;margin-top:10px}.menu .actions button{flex:1;justify-content:center}
+#menu-solid{width:260px;padding:6px}
 .menu .sw2{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);flex:none}
 .menu .sw2.t{background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/8px 8px}
 .pop{position:fixed;z-index:30;width:280px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);transform-origin:top right;animation:pop-in 160ms cubic-bezier(.2,.8,.2,1)}
@@ -297,7 +304,9 @@ summary .val{margin-left:auto;font-weight:400}
       </div>
       <div id="ctx-layer">
         <div class="field" id="fill-field" hidden>
-          <div class="row"><span>顏色</span><input type="color" id="fill" value="#ffffff" aria-label="純色圖層顏色" style="width:56px;min-height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></div>
+          <span>顏色</span>
+          <div class="colorgrid" role="group" aria-label="圖層顏色"><button class="cs" data-fill="#FFFFFF" style="background:#FFFFFF" title="#FFFFFF" aria-label="顏色 #FFFFFF"></button><button class="cs" data-fill="#000000" style="background:#000000" title="#000000" aria-label="顏色 #000000"></button><button class="cs" data-fill="#E9EDF2" style="background:#E9EDF2" title="#E9EDF2" aria-label="顏色 #E9EDF2"></button><button class="cs" data-fill="#263238" style="background:#263238" title="#263238" aria-label="顏色 #263238"></button><button class="cs" data-fill="#173B68" style="background:#173B68" title="#173B68" aria-label="顏色 #173B68"></button><button class="cs" data-fill="#D9A441" style="background:#D9A441" title="#D9A441" aria-label="顏色 #D9A441"></button><button class="cs" data-fill="#C0392B" style="background:#C0392B" title="#C0392B" aria-label="顏色 #C0392B"></button><button class="cs" data-fill="#E67E22" style="background:#E67E22" title="#E67E22" aria-label="顏色 #E67E22"></button><button class="cs" data-fill="#F1C40F" style="background:#F1C40F" title="#F1C40F" aria-label="顏色 #F1C40F"></button><button class="cs" data-fill="#27AE60" style="background:#27AE60" title="#27AE60" aria-label="顏色 #27AE60"></button><button class="cs" data-fill="#2E86C1" style="background:#2E86C1" title="#2E86C1" aria-label="顏色 #2E86C1"></button><button class="cs" data-fill="#8E44AD" style="background:#8E44AD" title="#8E44AD" aria-label="顏色 #8E44AD"></button><button class="cs" data-fill="#F5CBA7" style="background:#F5CBA7" title="#F5CBA7" aria-label="顏色 #F5CBA7"></button><button class="cs" data-fill="#A3E4D7" style="background:#A3E4D7" title="#A3E4D7" aria-label="顏色 #A3E4D7"></button></div>
+          <label class="custom">自訂顏色<input type="color" id="fill" value="#ffffff" aria-label="純色圖層顏色"></label>
         </div>
         <div class="field">
           <div class="row"><span>大小</span><span class="val" id="sc-v">—</span></div>
@@ -448,10 +457,17 @@ summary .val{margin-left:auto;font-weight:400}
   <p class="warn" id="ex-info" hidden></p>
   <div class="actions"><button id="ex-cancel" class="quiet">取消</button><button class="primary" id="ex-go">下載 PNG</button></div>
 </div>
-<div class="menu" id="add-menu" role="menu" aria-label="新增圖層" hidden>
-  <button role="menuitem" id="add-transparent"><span class="sw2 t" aria-hidden="true"></span>透明圖層</button>
-  <button role="menuitem" id="add-solid"><span class="sw2" id="add-solid-sw" style="background:#ffffff" aria-hidden="true"></span>純色圖層…</button>
-  <input type="color" id="add-solid-color" value="#ffffff" tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+<div class="menu" id="add-menu" aria-label="新增圖層" hidden>
+  <div id="menu-main">
+    <button id="add-transparent"><span class="sw2 t" aria-hidden="true"></span>透明圖層</button>
+    <button id="add-solid"><span class="sw2" id="add-solid-sw" style="background:#ffffff" aria-hidden="true"></span>純色圖層…</button>
+  </div>
+  <div id="menu-solid" hidden>
+    <strong style="font-size:13px">選擇顏色</strong>
+    <div class="colorgrid" role="group" aria-label="常用顏色"><button class="cs" data-color="#FFFFFF" style="background:#FFFFFF" title="#FFFFFF" aria-label="顏色 #FFFFFF"></button><button class="cs" data-color="#000000" style="background:#000000" title="#000000" aria-label="顏色 #000000"></button><button class="cs" data-color="#E9EDF2" style="background:#E9EDF2" title="#E9EDF2" aria-label="顏色 #E9EDF2"></button><button class="cs" data-color="#263238" style="background:#263238" title="#263238" aria-label="顏色 #263238"></button><button class="cs" data-color="#173B68" style="background:#173B68" title="#173B68" aria-label="顏色 #173B68"></button><button class="cs" data-color="#D9A441" style="background:#D9A441" title="#D9A441" aria-label="顏色 #D9A441"></button><button class="cs" data-color="#C0392B" style="background:#C0392B" title="#C0392B" aria-label="顏色 #C0392B"></button><button class="cs" data-color="#E67E22" style="background:#E67E22" title="#E67E22" aria-label="顏色 #E67E22"></button><button class="cs" data-color="#F1C40F" style="background:#F1C40F" title="#F1C40F" aria-label="顏色 #F1C40F"></button><button class="cs" data-color="#27AE60" style="background:#27AE60" title="#27AE60" aria-label="顏色 #27AE60"></button><button class="cs" data-color="#2E86C1" style="background:#2E86C1" title="#2E86C1" aria-label="顏色 #2E86C1"></button><button class="cs" data-color="#8E44AD" style="background:#8E44AD" title="#8E44AD" aria-label="顏色 #8E44AD"></button><button class="cs" data-color="#F5CBA7" style="background:#F5CBA7" title="#F5CBA7" aria-label="顏色 #F5CBA7"></button><button class="cs" data-color="#A3E4D7" style="background:#A3E4D7" title="#A3E4D7" aria-label="顏色 #A3E4D7"></button></div>
+    <label class="custom">自訂顏色<input type="color" id="add-solid-color" value="#ffffff" aria-label="自訂顏色"></label>
+    <div class="actions"><button id="solid-cancel" class="quiet">取消</button><button id="solid-ok" class="primary">新增圖層</button></div>
+  </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -1411,20 +1427,33 @@ document.querySelectorAll('[data-al]').forEach(b => b.addEventListener('click', 
 $('dist-h').onclick = () => distribute('h'); $('dist-v').onclick = () => distribute('v');
 $('op').oninput = e => { const v = +e.target.value / 100; for (const L of selected()) L.t.o = v; sceneDirty = dirty = true; ui(); };
 $('op').onchange = () => push();
-function setMenu(open) {
-  const m = $('add-menu'), b = $('la-add');
-  if (open) { const r = b.getBoundingClientRect(); m.style.top = (r.bottom + 6) + 'px'; m.style.right = Math.max(12, innerWidth - r.right) + 'px'; }
-  m.hidden = !open; b.setAttribute('aria-expanded', open);
-  if (open) $('add-transparent').focus();
+let pendingColor = '#FFFFFF';
+function placeMenu() { // under the + button, or above it when there is no room (e.g. inside the phone sheet)
+  const m = $('add-menu'), r = $('la-add').getBoundingClientRect();
+  m.style.right = Math.max(12, innerWidth - r.right) + 'px';
+  const h = m.offsetHeight, below = r.bottom + 6 + h <= innerHeight - 8;
+  m.style.top = Math.max(8, below ? r.bottom + 6 : r.top - 6 - h) + 'px';
 }
+function setMenu(open, step = 'main') {
+  const m = $('add-menu'), b = $('la-add');
+  $('menu-main').hidden = step !== 'main'; $('menu-solid').hidden = step !== 'solid';
+  m.hidden = !open; b.setAttribute('aria-expanded', open);
+  if (open) { placeMenu(); (step === 'main' ? $('add-transparent') : $('solid-ok')).focus(); }
+}
+function markColor(attr, c) { document.querySelectorAll(`[${attr}]`).forEach(x => x.setAttribute('aria-pressed', x.getAttribute(attr).toLowerCase() === c.toLowerCase())); }
 $('la-add').onclick = () => setMenu($('add-menu').hidden);
 $('add-transparent').onclick = () => { setMenu(false); addFillLayer(''); };
-$('add-solid').onclick = () => { $('add-solid-color').click(); };
-$('add-solid-color').onchange = e => { setMenu(false); $('add-solid-sw').style.background = e.target.value; addFillLayer(e.target.value); };
+$('add-solid').onclick = () => { markColor('data-color', pendingColor); $('add-solid-color').value = pendingColor.toLowerCase(); setMenu(true, 'solid'); };
+document.querySelectorAll('[data-color]').forEach(x => x.addEventListener('click', () => { pendingColor = x.dataset.color; $('add-solid-color').value = pendingColor.toLowerCase(); markColor('data-color', pendingColor); }));
+$('add-solid-color').oninput = e => { pendingColor = e.target.value; markColor('data-color', pendingColor); };
+$('solid-cancel').onclick = () => setMenu(true, 'main');
+$('solid-ok').onclick = () => { setMenu(false); $('add-solid-sw').style.background = pendingColor; addFillLayer(pendingColor); };
 addEventListener('pointerdown', e => { if (!$('add-menu').hidden && !$('add-menu').contains(e.target) && !$('la-add').contains(e.target)) setMenu(false); }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('add-menu').hidden) { setMenu(false); $('la-add').focus(); } }, true);
 // changing a solid layer's colour swaps in a new source; the old one stays for undo
-$('fill').onchange = e => { const L = active(); if (!L || !L.fill) return; L.src = makeFillSource(e.target.value); L.fill = e.target.value; previewCache.delete(L.id); push(); };
+function setFill(c) { const L = active(); if (!L || !L.fill || L.fill.toLowerCase() === c.toLowerCase()) return; L.src = makeFillSource(c); L.fill = c; previewCache.delete(L.id); push(); }
+$('fill').onchange = e => setFill(e.target.value);
+document.querySelectorAll('[data-fill]').forEach(x => x.addEventListener('click', () => setFill(x.dataset.fill)));
 $('sc-100').onclick = () => { const Ls = selected().filter(l => !l.locked && l.t.s !== 1); if (!Ls.length) return; for (const L of Ls) L.t.s = 1; push(); };
 // masks
 const curMask = () => maskTarget().m;
@@ -1566,7 +1595,7 @@ function ui() {
   $('sc-v').textContent = !scs.length ? '—' : Math.round(scMin * 100) === Math.round(scMax * 100) ? Math.round(scMax * 100) + '%' : `${Math.round(scMin * 100)}–${Math.round(scMax * 100)}%`;
   $('sc-100').disabled = !scs.length || scs.every(v => v === 1); $('sc-warn').hidden = !(scMax > 1.0001);
   $('op').disabled = !hasSel; const opv = one ? Math.round(one.t.o * 100) : 100; $('op').value = opv; $('op-v').textContent = opv + '%';
-  $('fill-field').hidden = !(one && one.fill && !multi); if (one?.fill && document.activeElement !== $('fill')) $('fill').value = one.fill;
+  $('fill-field').hidden = !(one && one.fill && !multi); if (one?.fill) { if (document.activeElement !== $('fill')) $('fill').value = one.fill.toLowerCase(); markColor('data-fill', one.fill); }
   // mask
   const m = curMask();
   const locked = false, noShape = !m.shapes.length; // locking only fixes position; masks stay editable
