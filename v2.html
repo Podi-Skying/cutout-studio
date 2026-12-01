@@ -170,9 +170,10 @@ summary .val{margin-left:auto;font-weight:400}
   .pill span{display:none}
   .status{bottom:66px;max-width:calc(100% - 24px)}
   .llist{max-height:none}
-  button{min-height:40px}
+  button,.btn{min-height:44px}
+  .iconbtn{min-width:44px}
   .lbtns{opacity:1}
-  .lbtns button{min-height:36px;min-width:36px}
+  .lbtns button{min-height:44px;min-width:44px}
   .pop{left:12px!important;right:12px;width:auto}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -1282,6 +1283,7 @@ function setPop(open) {
   const pop = $('ex-pop'), b = $('export');
   if (open) { UI.exportErr = ''; const r = b.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(12, innerWidth - r.right) + 'px'; ui(); }
   pop.hidden = !open; b.setAttribute('aria-expanded', open);
+  if (open) $('toast').hidden = true; // a lingering toast would cover the dialog title on phones
   if (open) $('ex-go').focus();
 }
 addEventListener('pointerdown', e => { if (!$('ex-pop').hidden && !$('ex-pop').contains(e.target) && !$('export').contains(e.target)) setPop(false); }, true);
