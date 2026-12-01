@@ -609,7 +609,8 @@ function buildScene() {
     scene = renderComposite(sceneK, false);
     const needRaw = UI.ghost && (P.composite.wb.on || hasMask(P.composite.mask));
     sceneRaw = needRaw ? renderComposite(sceneK, false, true) : null;
-  } catch (err) { scene = null; setStatus('預覽失敗：記憶體可能不足。試著刪除部分圖層或縮小畫布。'); }
+    return true;
+  } catch (err) { scene = null; setStatus('預覽失敗：記憶體可能不足。試著刪除部分圖層或縮小畫布。'); return false; }
 }
 
 /* ---------- view ---------- */
@@ -1121,9 +1122,10 @@ function cursor(sx, sy) {
 /* ---------- keyboard ---------- */
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('ex-pop').hidden) { setPop(false); $('export').focus(); return; }
-  const t = e.target;
-  if ((t.tagName === 'INPUT' && !['checkbox', 'range'].includes(t.type)) || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
-  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  const t = e.target, mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  // on form controls, buttons and links, keys belong to the control (space toggles, arrows move sliders, Enter activates)
+  const control = t.closest?.('input, select, textarea, button, summary, a, [contenteditable]');
+  if (control) { if (!(mod && (k === 'z' || k === 'y')) || ['INPUT', 'TEXTAREA'].includes(t.tagName) && !['checkbox', 'range'].includes(t.type)) return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 'd') { e.preventDefault(); duplicateSelected(); return; }
@@ -1217,7 +1219,10 @@ $('mask-reset').onclick = () => { const m = curMask(); if (!m) return; if (m.sha
 // white background removal
 const curWB = () => active()?.wb || P.composite.wb;
 function wbChanged(commit) { setStatus('處理白色背景…'); sceneDirty = dirty = true; ui();
-  if (commit) requestAnimationFrame(() => { try { buildScene(); push(); setStatus('白色背景已更新'); } catch { toast('圖片太大，無法移除白色背景。'); } }); }
+  if (commit) requestAnimationFrame(() => {
+    if (buildScene()) { push(); setStatus('白色背景已更新'); }
+    else toast('無法移除白色背景：圖片太大或記憶體不足。請刪除部分圖層或換小一點的圖。');
+  }); }
 $('wb-on').onchange = e => { curWB().on = e.target.checked; wbChanged(true); };
 let wbT = 0;
 $('wb-tol').oninput = e => { const o = curWB(); if (!o) return; o.tol = +e.target.value; ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
@@ -1341,7 +1346,8 @@ function ui() {
   document.querySelectorAll('[data-sc]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.sc === UI.exportScale));
   const ew = Math.round(P.canvas.width * UI.exportScale), eh = Math.round(P.canvas.height * UI.exportScale);
   const enlarged = P.layers.filter(l => l.visible && l.t.s * UI.exportScale > 1.0001).length;
-  $('ex-info').textContent = `輸出 ${ew} × ${eh} px${UI.trim ? '（再裁掉透明邊）' : ''}，PNG 透明背景` + (ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE ? '。超過上限，請降低倍率。' : '')
+  $('ex-go').disabled = !P.layers.some(l => l.visible);
+  $('ex-info').textContent = (!P.layers.some(l => l.visible) && n ? '所有圖層都隱藏了，沒有內容可以匯出。' : '') + `輸出 ${ew} × ${eh} px${UI.trim ? '（再裁掉透明邊）' : ''}，PNG 透明背景` + (ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE ? '。超過上限，請降低倍率。' : '')
     + (enlarged ? `。注意：有 ${enlarged} 個圖層會被放大超過原始像素，看起來會比較模糊。` : '');
 }
 
@@ -1358,7 +1364,7 @@ $('ex-go').onclick = async () => {
   setPop(false);
   const k = UI.exportScale, W = Math.round(P.canvas.width * k), H = Math.round(P.canvas.height * k);
   if (W * H > EXPORT_MAX_AREA || Math.max(W, H) > EXPORT_MAX_SIDE) { toast(`輸出 ${W}×${H} 太大（上限約 ${EXPORT_MAX_AREA / 1e6} MP）。請選較小的倍率或縮小畫布。`); return; }
-  if (!P.layers.some(l => l.visible)) { toast('所有圖層都隱藏了，匯出會是空白圖片。'); }
+  if (!P.layers.some(l => l.visible)) { toast('所有圖層都隱藏了，沒有內容可以匯出。請先顯示至少一個圖層。'); return; }
   const btn = $('export'); btn.disabled = true; setStatus(`匯出中（${W}×${H}）…`);
   await new Promise(r => setTimeout(r, 30));
   let url = null;
