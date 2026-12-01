@@ -1,9 +1,9 @@
-# Cutout Studio 說明
+# KT Cutout 說明
 
 - 網址：https://podi-skying.github.io/cutout-studio/
 - 檔案：`index.html`（單一 HTML，原生 HTML／CSS／JavaScript，沒有套件、沒有建置工具、沒有外部資源）
 - 這是唯一的正式版本（原本的 v2 多圖合成編輯器）。舊的單圖版（v1）已移除；舊網址 `v2.html` 會自動轉到首頁。
-- 品牌與 Logo 檔案在 `brand/`，規範見第 11 節。
+- 作者：Kai Tang（KT）。品牌與 Logo 檔案在 `brand/`，見第 11 節。
 
 ---
 
@@ -111,7 +111,7 @@
 - 匯出中按鈕顯示「匯出中…」避免重複送出；成功後視窗關閉並提示；失敗時原因會顯示在視窗裡，按鈕變成「重新嘗試」。
 - 可勾選「裁到內容範圍」去掉多餘透明邊。
 - 只輸出可見圖層，依預覽的前後順序。匯出時以每個圖層的完整解析度重新繪製，不是複製預覽畫面。
-- 檔名：只有一個圖層時是「原檔名_cutout.png」，多圖層時是「cutout-studio-日期.png」。
+- 檔名：只有一個圖層時是「原檔名_cutout.png」，多圖層時是「kt-cutout-日期.png」。
 
 ### 6.1 畫質
 
@@ -188,17 +188,18 @@
 
 ## 11. Logo 與品牌
 
-概念：以人物輪廓為主體，以金色去背虛線為識別，以少量棋盤格（透明）與錯位圖片框（合成）為輔助。
+- 名稱：**KT Cutout**（KT = 作者 Kai Tang）。GitHub repo 和網址沿用 `cutout-studio`。
+- Logo 由 Kai 設計，原始設計稿是 `brand/KT_Cutout_設計稿.png`。網站使用的檔案都從這張設計稿切出：
 
 | 檔案 | 用途 |
 |---|---|
-| `brand/logo.svg`／`brand/logo.png` | 完整版（圖形在上、文字在下，淺色背景） |
-| `brand/logo-dark.svg`／`brand/logo-dark.png` | 完整版（深色背景，「Cutout」改白色） |
-| `brand/logo-horizontal.svg`／`brand/logo-horizontal-dark.svg` | 緊湊版（水平排列），淺色／深色背景 |
-| `brand/icon.svg`／`brand/icon-512.png` | 圖形標誌（社群頭像、App 圖示、主畫面圖示） |
-| `brand/favicon.svg`／`brand/favicon.ico` | 瀏覽器分頁圖示（16／32／48 px 簡化版：深藍底、白色人物、金色虛線） |
+| `brand/kt-cutout-logo.png` | 完整版 Logo（圖形＋「KT Cutout」文字），透明背景 |
+| `brand/kt-cutout-mark.png`、`brand/kt-cutout-mark-64.png` | 圖形標誌；64 px 版用在網站標題列 |
+| `brand/kt-cutout-app-icon.png`、`brand/kt-cutout-icon-512.png` | 深藍圓角方形 App 圖示 |
+| `brand/apple-touch-icon.png` | iPhone／iPad 加到主畫面的圖示（180 px） |
+| `brand/favicon.ico`、`brand/favicon-32.png` | 瀏覽器分頁圖示（16／32／48 px） |
 
-- 色彩：深藍 `#173B68`（主色、人物、「Cutout」）、金黃 `#D9A441`（去背虛線、「Studio」）、淺灰 `#E9EDF2`（棋盤格）、白 `#FFFFFF`、深灰 `#263238`（輔助文字）。
-- PNG 都有真正的透明背景（四角 alpha = 0）。
-- 網站標題列使用圖形標誌＋「Cutout Studio」文字（手機只顯示圖形）；點 Logo 會讓畫布回到符合視窗，不會重新整理，所以不會遺失作品。
-- 文字目前以 SVG 文字顯示，字型依序使用 Inter、Manrope、Segoe UI、Helvetica Neue、Arial、系統字型；PNG 是在 macOS 上以 Helvetica Neue 轉出的。若要完全不依賴字型，需要把文字轉成向量路徑（需取得開源字型 Inter）。
+- 透明背景是用「連接邊界」的方式去掉設計稿的白底，再在圖形外留一圈約 5 px 的白邊（貼紙風格），所以圖形內的白色區域會保留，在淺色和深色背景上都看得清楚。四角 alpha = 0。
+- 網站標題列：圖形標誌＋「KT」（金黃、斜體）「Cutout」（深藍）文字；深色模式下「Cutout」改用淺色文字。手機只顯示圖形。點 Logo 會讓畫布回到符合視窗，不會重新整理。
+- 匯出多圖層作品時，預設檔名是 `kt-cutout-日期.png`。
+- 這些 Logo 檔是點陣圖（PNG），放大到很大時會變模糊；需要向量版（SVG）時，要用原始設計檔重新輸出。

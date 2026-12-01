@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cutout Studio</title>
+<title>KT Cutout</title>
 <meta name="description" content="在瀏覽器裡完成人物去背、白色背景移除與多圖合成，匯出透明 PNG。圖片不會上傳。">
-<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<meta name="author" content="Kai Tang">
 <link rel="icon" href="brand/favicon.ico" sizes="16x16 32x32 48x48">
-<link rel="apple-touch-icon" href="brand/icon-512.png">
+<link rel="icon" href="brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <style>
 /* Layout: slim top bar; the canvas fills the window with a floating tool palette;
    one inspector on the right shows only what applies to the current selection
@@ -38,7 +39,8 @@ header{grid-area:bar;display:flex;align-items:center;gap:10px;
   background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.015em;margin-right:6px;white-space:nowrap;padding:4px 6px}
 .brand svg{width:28px;height:28px}
-.brand .b1{color:var(--ink)}.brand .b2{color:var(--cut)}
+.brand img{width:32px;height:32px;display:block}
+.brand .b1{color:var(--cut);font-style:italic;font-weight:800;margin-right:4px}.brand .b2{color:var(--ink);font-weight:800}
 .sep{flex:1}
 button,.btn{font:inherit;color:var(--ink);background:transparent;border:0;border-radius:9px;padding:7px 10px;cursor:pointer;
   display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:34px;line-height:1.2;
@@ -195,16 +197,9 @@ summary .val{margin-left:auto;font-weight:400}
 <body>
 <div class="app" id="app">
   <header>
-    <button class="brand" id="brand" title="回到工作區（畫布符合視窗）" aria-label="Cutout Studio：回到工作區">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <rect x="15" y="4.5" width="44" height="42" rx="7" fill="#E9EDF2" stroke="#173B68" stroke-width="3"/>
-        <rect x="5" y="15.5" width="44" height="44" rx="7" fill="#FFFFFF" stroke="#173B68" stroke-width="3"/>
-        <path d="M36.5 18h6v6h-6zM42.5 24h4.5v6h-4.5zM36.5 30h6v6h-6z" fill="#E9EDF2"/>
-        <clipPath id="brand-card"><rect x="6.5" y="17" width="41" height="41" rx="5.5"/></clipPath>
-        <g clip-path="url(#brand-card)"><circle cx="24" cy="32" r="7.5" fill="#173B68"/><path d="M10 60c0-10.5 6.3-16 14-16s14 5.5 14 16z" fill="#173B68"/></g>
-        <path d="M7.2 58C7.2 48 12.5 42.6 18.7 41.4A10.6 10.6 0 1 1 29.3 41.4C35.5 42.6 40.8 48 40.8 58" fill="none" stroke="#D9A441" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="4.2 3.2"/>
-      </svg>
-      <span><span class="b1">Cutout</span> <span class="b2">Studio</span></span>
+    <button class="brand" id="brand" title="回到工作區（畫布符合視窗）" aria-label="KT Cutout：回到工作區">
+      <img src="brand/kt-cutout-mark-64.png" alt="" width="32" height="32">
+      <span><span class="b1">KT</span><span class="b2">Cutout</span></span>
     </button>
     <label class="btn primary" for="file" title="新增圖片（可多選）">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -1498,7 +1493,7 @@ $('ex-go').onclick = async () => {
     let out = renderComposite(k, true);
     if (UI.trim) { const bb = alphaBox(out, k); if (!bb) throw new Error('empty'); const c = document.createElement('canvas'); c.width = bb[2]; c.height = bb[3]; c.getContext('2d').drawImage(out, bb[0], bb[1], bb[2], bb[3], 0, 0, bb[2], bb[3]); out = c; }
     const blob = await new Promise((res, rej) => out.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/png'));
-    const base = P.layers.length === 1 ? P.layers[0].name.replace(/\.[^.]+$/, '') + '_cutout' : 'cutout-studio-' + new Date().toISOString().slice(0, 10);
+    const base = P.layers.length === 1 ? P.layers[0].name.replace(/\.[^.]+$/, '') + '_cutout' : 'kt-cutout-' + new Date().toISOString().slice(0, 10);
     const filename = base + '.png';
     url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();

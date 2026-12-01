@@ -1,12 +1,12 @@
-<p align="center"><img src="brand/logo.png" alt="Cutout Studio" width="320"></p>
+<p align="center"><img src="brand/kt-cutout-logo.png" alt="KT Cutout" width="420"></p>
 
-# Cutout Studio
+# KT Cutout
 
-Cutout Studio is a browser-only tool for cutting people and objects out of photos and compositing them on a transparent background. Images are processed locally in your browser and nothing is uploaded.
+KT Cutout is a browser-only tool for cutting people and objects out of photos and compositing them on a transparent background. Images are processed locally in your browser and nothing is uploaded. Made by Kai Tang (KT).
 
 - Live site: https://podi-skying.github.io/cutout-studio/
 - App: `index.html` (a single HTML file, vanilla HTML/CSS/JavaScript, no external resources)
-- Documentation: `Cutout_Studio_說明.md`; acceptance report: `Cutout_Studio_驗收報告.md`
-- Logo and brand files: `brand/`
+- Documentation: `KT_Cutout_說明.md`; acceptance report: `KT_Cutout_驗收報告.md`
+- Logo and brand files: `brand/` (design sheet: `brand/KT_Cutout_設計稿.png`)
 
 The old `v2.html` link redirects to the home page.
