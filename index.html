@@ -134,6 +134,27 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <div class="meta" id="meta">—</div>
     </section>
     <section>
+      <h2>移除白色背景</h2>
+      <label class="check"><input type="checkbox" id="wb-on">自動把白色或接近白色的背景變透明</label>
+      <div id="wb-opts" hidden>
+        <div class="row" style="margin-top:12px"><span>白色容差</span><span class="val" id="wb-tolv">20</span></div>
+        <input id="wb-tol" type="range" min="0" max="100" step="1" value="20" aria-label="白色容差">
+        <p class="note" style="margin:2px 0 0">數值越高，越多接近白色的顏色會被移除。</p>
+        <div style="margin-top:12px">背景判定</div>
+        <div class="seg" style="margin-top:6px">
+          <button id="wb-edge" aria-pressed="true" title="只移除和圖片邊緣相連的白色">連接邊界</button>
+          <button id="wb-all" title="移除整張圖所有符合的白色">全圖白色</button>
+        </div>
+        <p class="note" id="wb-modenote" style="margin:6px 0 0"></p>
+        <div class="row" style="margin-top:12px"><span>邊緣柔化</span><span class="val" id="wb-softv">1 px</span></div>
+        <input id="wb-soft" type="range" min="0" max="5" step="1" value="1" aria-label="邊緣柔化">
+        <div class="seg" style="margin-top:12px" role="group" aria-label="比較">
+          <button id="wb-before">處理前</button>
+          <button id="wb-after" aria-pressed="true">處理後</button>
+        </div>
+      </div>
+    </section>
+    <section>
       <h2>裁切方式</h2>
       <div class="seg">
         <button id="m-keep" aria-pressed="true">保留框內</button>
@@ -192,7 +213,8 @@ const cv = $('view'), ctx = cv.getContext('2d'), stage = $('stage');
 const MAX_AREA = 16000000, MAX_SIDE = 8192;
 
 const S = {
-  img: null, iw: 0, ih: 0, name: '', sample: false, origW: 0, origH: 0,
+  img: null, src: null, iw: 0, ih: 0, name: '', sample: false, origW: 0, origH: 0,
+  wb: { on: false, tol: 20, mode: 'edge', soft: 1 }, wbBox: null, wbBefore: false,
   shapes: [], draft: null, tool: 'free', mode: 'keep', feather: 0,
   bg: 'checker', ghost: true, trim: true, sel: -1,
   v: { s: 1, x: 0, y: 0 }, hist: [], hi: -1,
@@ -238,8 +260,9 @@ function loadImageSrc(src, name, sample, onReady) {
       src2 = c; w = c.width; h = c.height;
       toast(`圖片太大（${S.origW}×${S.origH}），已縮成 ${w}×${h}，手機瀏覽器才處理得動。匯出的 PNG 也是這個尺寸。`);
     }
-    S.img = src2; S.iw = w; S.ih = h; S.name = name; S.sample = !!sample;
+    S.img = S.src = src2; S.iw = w; S.ih = h; S.name = name; S.sample = !!sample;
     S.shapes = []; S.draft = null; S.sel = -1; S.hist = []; S.hi = -1;
+    if (S.wb.on) applyWB();
     fit(); push();
     if (onReady) onReady();
   };
@@ -282,6 +305,60 @@ function makeSample() {
   });
 }
 
+/* ---------- white background removal ---------- */
+// Pixels whose darkest channel is within the tolerance of 255 count as white; already-transparent pixels count too.
+// Edge mode flood-fills from the image border, so white areas enclosed by the subject are kept.
+function applyWB() {
+  if (!S.src) return;
+  if (!S.wb.on) { S.img = S.src; S.wbBox = null; S.wbBefore = false; afterChange(); return; }
+  const w = S.iw, h = S.ih, n = w * h;
+  let c;
+  try {
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(S.src, 0, 0, w, h);
+    const id = g.getImageData(0, 0, w, h), d = id.data;
+    const thr = S.wb.tol * 1.6; // 0 = pure white only, 100 = darkest channel ≥ 95
+    const white = i => { const p = i * 4; return d[p + 3] < 8 || 255 - Math.min(d[p], d[p + 1], d[p + 2]) <= thr; };
+    const bg = new Uint8Array(n);
+    if (S.wb.mode === 'all') { for (let i = 0; i < n; i++) bg[i] = white(i); }
+    else {
+      const st = new Int32Array(n); let sp = 0;
+      const seed = i => { if (!bg[i] && white(i)) { bg[i] = 1; st[sp++] = i; } };
+      for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+      while (sp) { const i = st[--sp], x = i % w;
+        if (x > 0) seed(i - 1); if (x < w - 1) seed(i + 1); if (i >= w) seed(i - w); if (i < n - w) seed(i + w); }
+    }
+    const soft = S.wb.soft;
+    let dist = null;
+    if (soft > 0) { // chamfer distance (3/4) to the nearest background pixel, capped
+      const cap = (soft + 1) * 3; dist = new Uint8Array(n);
+      for (let i = 0; i < n; i++) dist[i] = bg[i] ? 0 : cap;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let v = dist[i]; if (!v) continue;
+        if (x > 0) v = Math.min(v, dist[i - 1] + 3);
+        if (y > 0) { v = Math.min(v, dist[i - w] + 3); if (x > 0) v = Math.min(v, dist[i - w - 1] + 4); if (x < w - 1) v = Math.min(v, dist[i - w + 1] + 4); }
+        dist[i] = v; }
+      for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; let v = dist[i]; if (!v) continue;
+        if (x < w - 1) v = Math.min(v, dist[i + 1] + 3);
+        if (y < h - 1) { v = Math.min(v, dist[i + w] + 3); if (x < w - 1) v = Math.min(v, dist[i + w + 1] + 4); if (x > 0) v = Math.min(v, dist[i + w - 1] + 4); }
+        dist[i] = v; }
+    }
+    let a = w, b = h, e = -1, f = -1;
+    for (let i = 0; i < n; i++) {
+      const p = i * 4;
+      if (bg[i]) { d[p + 3] = 0; continue; }
+      if (dist && dist[i] < (soft + 1) * 3) d[p + 3] = Math.round(d[p + 3] * dist[i] / ((soft + 1) * 3));
+      if (d[p + 3]) { const x = i % w, y = (i - x) / w; if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
+    }
+    g.putImageData(id, 0, 0);
+    S.wbBox = e >= 0 ? [a, b, e - a + 1, f - b + 1] : null;
+  } catch (err) { toast('圖片太大，無法移除白色背景。請換一張小一點的圖。'); S.wb.on = false; $('wb-on').checked = false; S.img = S.src; afterChange(); return; }
+  S.img = c; afterChange();
+  if (!S.wbBox) toast('整張圖都被當成背景了，試著調低白色容差。');
+}
+let wbTimer = 0;
+const wbSoon = () => { clearTimeout(wbTimer); wbTimer = setTimeout(applyWB, 120); };
+
 /* ---------- view ---------- */
 function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2.5);
@@ -317,6 +394,7 @@ function renderCut(k) {
   const m = document.createElement('canvas'); m.width = w; m.height = h;
   const mc = m.getContext('2d');
   if (S.mode === 'remove') { mc.fillStyle = '#000'; mc.fillRect(0, 0, w, h); mc.globalCompositeOperation = 'destination-out'; }
+  if (!S.shapes.length) { mc.fillStyle = '#000'; mc.fillRect(0, 0, w, h); }
   const f = S.feather * k;
   for (const pts of S.shapes) {
     if (f > 0) {
@@ -340,7 +418,7 @@ function buildPreview() {
   S.preview = renderCut(k);
 }
 function bbox() {
-  if (S.mode === 'remove' || !S.shapes.length) return [0, 0, S.iw, S.ih];
+  if (S.mode === 'remove' || !S.shapes.length) return S.img !== S.src && S.wbBox ? S.wbBox : [0, 0, S.iw, S.ih];
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for (const p of S.shapes) for (const q of p) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); }
   const pad = S.feather * 2 + 2;
@@ -371,9 +449,10 @@ function draw() {
   ctx.fillRect(rx, ry, rw, rh);
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.imageSmoothingQuality = 'high';
-  if (!S.preview) ctx.drawImage(S.img, 0, 0, S.iw, S.ih);
+  if (S.wbBefore) ctx.drawImage(S.src, 0, 0, S.iw, S.ih);
+  else if (!S.preview) ctx.drawImage(S.img, 0, 0, S.iw, S.ih); // white background removed, no cut lines
   else {
-    if (S.ghost) { ctx.globalAlpha = 0.25; ctx.drawImage(S.img, 0, 0, S.iw, S.ih); ctx.globalAlpha = 1; }
+    if (S.ghost) { ctx.globalAlpha = 0.25; ctx.drawImage(S.src, 0, 0, S.iw, S.ih); ctx.globalAlpha = 1; }
     ctx.drawImage(S.preview, 0, 0, S.iw, S.ih);
   }
   ctx.restore();
@@ -587,6 +666,13 @@ $('zfit').onclick = fit;
 $('ghost').onchange = e => { S.ghost = e.target.checked; dirty = true; };
 $('trim').onchange = e => { S.trim = e.target.checked; ui(); };
 $('feather').oninput = e => { S.feather = +e.target.value; ui(); quickPreview(); };
+$('wb-on').onchange = e => { S.wb.on = e.target.checked; S.wbBefore = false; applyWB(); };
+$('wb-tol').oninput = e => { S.wb.tol = +e.target.value; ui(); wbSoon(); };
+$('wb-soft').oninput = e => { S.wb.soft = +e.target.value; ui(); wbSoon(); };
+$('wb-edge').onclick = () => { if (S.wb.mode !== 'edge') { S.wb.mode = 'edge'; applyWB(); } };
+$('wb-all').onclick = () => { if (S.wb.mode !== 'all') { S.wb.mode = 'all'; applyWB(); } };
+$('wb-before').onclick = () => { S.wbBefore = true; dirty = true; ui(); };
+$('wb-after').onclick = () => { S.wbBefore = false; dirty = true; ui(); };
 $('clear').onclick = () => { if (S.shapes.length) { S.shapes = []; S.sel = -1; push(); } };
 
 function ui() {
@@ -594,7 +680,13 @@ function ui() {
   document.querySelectorAll('[data-bg]').forEach(b => b.setAttribute('aria-pressed', b.dataset.bg === S.bg));
   $('m-keep').setAttribute('aria-pressed', S.mode === 'keep'); $('m-remove').setAttribute('aria-pressed', S.mode === 'remove');
   $('undo').disabled = !(S.draft || S.hi > 0); $('redo').disabled = !(S.hi < S.hist.length - 1);
-  $('export').disabled = !S.img || !S.shapes.length;
+  const wbOn = S.wb.on && S.img && S.img !== S.src;
+  $('export').disabled = !S.img || !(S.shapes.length || wbOn);
+  $('wb-opts').hidden = !S.wb.on;
+  $('wb-tolv').textContent = S.wb.tol; $('wb-softv').textContent = S.wb.soft + ' px';
+  $('wb-edge').setAttribute('aria-pressed', S.wb.mode === 'edge'); $('wb-all').setAttribute('aria-pressed', S.wb.mode === 'all');
+  $('wb-before').setAttribute('aria-pressed', S.wbBefore); $('wb-after').setAttribute('aria-pressed', !S.wbBefore);
+  $('wb-modenote').textContent = S.wb.mode === 'edge' ? '只移除和圖片邊緣相連的白色，物件內部的白色會保留。' : '整張圖符合的白色都會移除，可能誤刪白色衣物、眼睛或商品細節。';
   $('fval').textContent = S.feather + ' px';
   $('zval').textContent = Math.round(S.v.s * 100) + '%';
   $('hint').textContent = !S.img ? '' : !S.shapes.length && !S.draft ? HINTS[S.tool] + ' 也可以直接把圖片拖進來。' : HINTS[S.tool];
@@ -609,14 +701,14 @@ function ui() {
     m.append(n, d, c);
   }
   const bb = S.img ? (S.trim ? bbox() : [0, 0, S.iw, S.ih]) : null;
-  $('outinfo').textContent = bb && S.shapes.length ? `輸出 ${bb[2]} × ${bb[3]} px，PNG 透明背景` : '先畫一條切線才能匯出。';
+  $('outinfo').textContent = bb && (S.shapes.length || wbOn) ? `輸出 ${bb[2]} × ${bb[3]} px，PNG 透明背景` : '先畫一條切線，或開啟「移除白色背景」，才能匯出。';
 }
 
 /* ---------- export ---------- */
 let downloads = null;
 (async () => { try { downloads = await window.claude?.use?.('downloads'); } catch { downloads = null; } })();
 $('export').onclick = async () => {
-  if (!S.img || !S.shapes.length) return;
+  if (!S.img || !(S.shapes.length || S.img !== S.src)) return;
   const btn = $('export'); btn.disabled = true;
   try {
     const full = renderCut(1);
