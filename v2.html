@@ -43,7 +43,11 @@ button:hover,.btn:hover{background:var(--soft)}
 button:active:not(:disabled),.btn:active{transform:scale(.96)}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,label.btn:focus-within{outline:2px solid var(--cut);outline-offset:2px}
 button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-button:disabled{opacity:.35;cursor:default;background:transparent}
+button:disabled{opacity:.35;cursor:not-allowed;background:transparent}
+button[aria-pressed="true"]:disabled{background:var(--line);color:var(--muted);opacity:.5}
+input:disabled{opacity:.35;cursor:not-allowed;filter:grayscale(1)}
+.check:has(input:disabled),.field.off{color:var(--muted);opacity:.5;cursor:not-allowed}
+.seg:has(button:disabled){opacity:.6}
 button svg,.btn svg{width:18px;height:18px;flex:none}
 .primary{background:var(--accent);color:var(--accent-ink);font-weight:550;padding:8px 14px}
 .primary:hover{background:var(--accent);filter:brightness(1.08)}
@@ -1201,6 +1205,7 @@ const HINTS = {
 };
 const CUT = ['free', 'poly', 'edit'];
 function setTool(t) {
+  if (document.querySelector(`[data-tool="${t}"]`)?.disabled) return; // shortcut keys respect unavailable tools too
   if (UI.draft && t !== UI.tool) UI.draft = null; UI.tool = t; UI.sel = -1;
   if (CUT.includes(t)) $('d-mask').open = true; // show the mask settings next to the tool that edits them
   dirty = true; sceneDirty = true; ui();
@@ -1373,11 +1378,18 @@ function ui() {
   $('op').disabled = !hasSel; const opv = one ? Math.round(one.t.o * 100) : 100; $('op').value = opv; $('op-v').textContent = opv + '%';
   // mask
   const m = curMask();
-  $('mask-target-note').textContent = one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。`
-    : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。';
+  const locked = !!one && one.locked, noShape = !m.shapes.length;
+  $('mask-target-note').textContent = locked ? `「${one.name}」已鎖定，先在圖層清單解鎖才能編輯遮罩。`
+    : (one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。` : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。')
+      + (noShape ? '畫好第一條切線後，下面的設定才能使用。' : '');
+  ['mm-keep', 'mm-remove', 'mf', 'ghost'].forEach(id => $(id).disabled = locked || noShape);
+  $('mf').closest('.field').classList.toggle('off', locked || noShape);
+  // cut tools are unavailable when the layer they would edit is locked, or before any image exists
+  document.querySelectorAll('[data-tool="free"],[data-tool="poly"],[data-tool="edit"]').forEach(b => b.disabled = !n || locked || (b.dataset.tool === 'edit' && noShape));
+  if (CUT.includes(UI.tool) && document.querySelector(`[data-tool="${UI.tool}"]`).disabled && !UI.draft) { UI.tool = 'select'; document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === 'select')); }
   $('mask-title').textContent = one ? '圖層遮罩' : '整體遮罩';
   $('mask-state').textContent = m.shapes.length ? `${m.shapes.length} 個形狀` : '';
-  $('mask-reset').disabled = !m.shapes.length && m.mode === 'keep' && !m.feather;
+  $('mask-reset').disabled = locked || (noShape && m.mode === 'keep' && !m.feather);
   $('mm-keep').setAttribute('aria-pressed', m.mode === 'keep'); $('mm-remove').setAttribute('aria-pressed', m.mode === 'remove');
   $('mf').value = m.feather; $('mf-v').textContent = m.feather + ' px';
   // white background
