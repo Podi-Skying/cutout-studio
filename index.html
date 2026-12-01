@@ -178,6 +178,14 @@ summary .val{margin-left:auto;font-weight:400}
 .menu .sw2.t{background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/8px 8px}
 .pop{position:fixed;z-index:30;width:280px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);transform-origin:top right;animation:pop-in 160ms cubic-bezier(.2,.8,.2,1)}
 @keyframes pop-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes pop-out{from{opacity:1;transform:none}to{opacity:0;transform:scale(.96)}}
+.closing{animation:pop-out 120ms cubic-bezier(.4,0,1,1) forwards!important;pointer-events:none}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,-8px) scale(.98)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes toast-out{to{opacity:0;transform:translate(-50%,-8px) scale(.98)}}
+.toast:not([hidden]){animation:toast-in 220ms cubic-bezier(.2,.8,.2,1)}
+.toast.closing{animation:toast-out 160ms ease-in forwards!important}
+#hint{transition:opacity 300ms ease,max-width 400ms ease;max-width:520px}
+#hint.faded{opacity:0;max-width:0}
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);
   padding:9px 14px;border-radius:10px;font-size:13px;max-width:calc(100% - 32px);z-index:40;box-shadow:var(--shadow)}
 .shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
@@ -211,7 +219,6 @@ summary .val{margin-left:auto;font-weight:400}
     border-radius:16px 16px 0 0;border-top:1px solid var(--line);box-shadow:0 -6px 24px rgba(0,0,0,.18);
     transform:translateY(var(--sheet-y,calc(100% - 64px)));will-change:transform;overflow:hidden;
     padding-bottom:env(safe-area-inset-bottom,0px)}
-  .inspector.settling{transition:transform 340ms cubic-bezier(.2,.9,.25,1)}
   .sheet-head{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 16px 10px;cursor:grab;touch-action:none;flex:none;
     border-bottom:1px solid var(--line);user-select:none}
   .grabber{width:38px;height:5px;border-radius:3px;background:var(--muted);opacity:.5}
@@ -233,7 +240,7 @@ summary .val{margin-left:auto;font-weight:400}
   .lbtns button{min-height:44px;min-width:44px}
   .pop{left:12px!important;right:12px;width:auto}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.inspector.settling{transition:opacity 150ms ease!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.closing{opacity:0}.inspector.settling{transition:opacity 150ms ease!important}}
 @media (prefers-reduced-transparency:reduce){.glass{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (prefers-contrast:more){.glass{background:var(--panel);border-color:var(--ink)}}
 </style>
@@ -805,6 +812,7 @@ function clampView() {
   V.y = H <= h ? (h - H) / 2 : Math.min(0, Math.max(h - H, V.y));
 }
 function zoomAt(f, sx, sy) {
+  cancelAnimationFrame(viewAnim); // direct zoom (wheel, pinch) takes over from any glide
   const ns = Math.min(32, Math.max(0.01, V.s * f));
   V.x = sx - (sx - V.x) * ns / V.s; V.y = sy - (sy - V.y) * ns / V.s; V.s = ns; clampView(); dirty = true; ui();
 }
@@ -821,29 +829,39 @@ function sheetDetents() {
   const h = sheet.el.offsetHeight, vh = innerHeight, hb = document.querySelector('header').getBoundingClientRect().bottom;
   return { full: Math.max(0, hb + 8 - (vh - h)), half: Math.max(0, h - Math.round(vh * 0.48)), peek: h - 64 };
 }
-function sheetSet(y, animate) {
-  sheet.el.classList.toggle('settling', !!animate);
-  sheet.y = y; sheet.el.style.setProperty('--sheet-y', y + 'px');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function sheetSet(y) { sheet.y = y; sheet.el.style.setProperty('--sheet-y', y + 'px'); }
+// Spring toward the target from the current on-screen position, carrying the finger's release velocity.
+function sheetSpring(target, v0 = 0) {
+  cancelAnimationFrame(sheet.anim);
+  if (reducedMotion.matches || sheet.y == null) { sheetSet(target); return; }
+  const zeta = 0.8, response = 0.3, k = (2 * Math.PI / response) ** 2, c = 4 * Math.PI * zeta / response;
+  let y = sheet.y, v = v0, last = performance.now();
+  const step = now => {
+    let dt = Math.min(0.032, (now - last) / 1000); last = now;
+    while (dt > 0) { const h = Math.min(dt, 0.008); const a = -k * (y - target) - c * v; v += a * h; y += v * h; dt -= h; }
+    if (Math.abs(y - target) < 0.5 && Math.abs(v) < 20) { sheetSet(target); return; }
+    sheetSet(y); sheet.anim = requestAnimationFrame(step);
+  };
+  sheet.anim = requestAnimationFrame(step);
 }
-function sheetTo(state, animate = true) {
+function sheetTo(state, animate = true, v0 = 0) {
   if (!phone()) return;
-  sheet.state = state; sheetSet(sheetDetents()[state], animate);
+  sheet.state = state; const target = sheetDetents()[state];
+  if (animate) sheetSpring(target, v0); else { cancelAnimationFrame(sheet.anim); sheetSet(target); }
   const head = document.getElementById('sheet-head');
   head.setAttribute('aria-expanded', state !== 'peek');
   document.getElementById('sheet-hint').textContent = state === 'peek' ? t('向上拉開設定') : state === 'half' ? t('再往上拉看更多・往下收起') : t('往下收起');
   if (state === 'peek') document.getElementById('sheet-body').scrollTop = 0;
 }
-function sheetLiveY() { // presentation value, so a grab mid-animation never jumps
-  const m = getComputedStyle(sheet.el).transform;
-  return m && m !== 'none' ? new DOMMatrix(m).m42 : sheet.y ?? sheetDetents().peek;
-}
+function sheetLiveY() { cancelAnimationFrame(sheet.anim); return sheet.y ?? sheetDetents().peek; } // the spring writes the live value each frame
 (() => {
   const head = document.getElementById('sheet-head');
   const rubber = (over, dim) => (over * dim * 0.55) / (dim + 0.55 * Math.abs(over));
   head.addEventListener('pointerdown', e => {
     if (!phone()) return;
     try { head.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
-    const y0 = sheetLiveY(); sheetSet(y0, false);
+    const y0 = sheetLiveY(); sheetSet(y0);
     sheet.drag = { start: e.clientY, y0, moved: false, hist: [[e.clientY, e.timeStamp]] };
   });
   head.addEventListener('pointermove', e => {
@@ -851,7 +869,7 @@ function sheetLiveY() { // presentation value, so a grab mid-animation never jum
     const dy = e.clientY - d.start; if (Math.abs(dy) > 6) d.moved = true;
     const { full, peek } = sheetDetents(); let y = d.y0 + dy;
     if (y < full) y = full - rubber(full - y, innerHeight); if (y > peek) y = peek + rubber(y - peek, innerHeight);
-    sheetSet(y, false);
+    sheetSet(y);
     d.hist.push([e.clientY, e.timeStamp]); if (d.hist.length > 6) d.hist.shift();
   });
   const end = e => {
@@ -861,11 +879,11 @@ function sheetLiveY() { // presentation value, so a grab mid-animation never jum
     const projected = sheet.y + (v / 1000) * 0.998 / (1 - 0.998) * 0.25; // Apple's projection, damped for a short sheet
     const det = sheetDetents();
     const best = Object.entries(det).sort((p, q) => Math.abs(p[1] - projected) - Math.abs(q[1] - projected))[0][0];
-    sheetTo(best);
+    sheetTo(best, true, v);
   };
   head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
   head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sheetTo(sheet.state === 'peek' ? 'half' : 'peek'); } });
-  const sync = () => { if (phone()) sheetTo(sheet.state, false); else { sheet.el.classList.remove('settling'); sheet.el.style.removeProperty('--sheet-y'); } };
+  const sync = () => { if (phone()) sheetTo(sheet.state, false); else { cancelAnimationFrame(sheet.anim); sheet.el.style.removeProperty('--sheet-y'); } };
   mqPhone.addEventListener?.('change', () => { sync(); fit(); });
   addEventListener('resize', sync);
   requestAnimationFrame(sync);
@@ -892,6 +910,7 @@ function draw() {
   ctx.fillStyle = css('--bg'); ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = P.canvas.width * V.s, H = P.canvas.height * V.s;
+  if (!P.layers.length) return; // empty state: let the welcome card stand on its own
   ctx.fillStyle = UI.bg === 'checker' ? checkerPattern() : UI.bg; ctx.fillRect(V.x, V.y, W, H);
   if (sceneDirty) buildScene();
   ctx.imageSmoothingQuality = 'high';
@@ -1397,7 +1416,7 @@ function cursor(sx, sy) {
 
 /* ---------- keyboard ---------- */
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !$('ex-pop').hidden) { setPop(false); $('export').focus(); return; }
+  if (e.key === 'Escape' && isOpen($('ex-pop'))) { setPop(false); $('export').focus(); return; }
   const t = e.target, mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   // Keys that a focused control uses itself belong to that control: typing fields and dropdowns keep every key;
   // buttons, switches and checkboxes keep Space and Enter; sliders also keep the arrow keys.
@@ -1453,9 +1472,26 @@ function setTool(t) {
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 document.querySelectorAll('[data-bg]').forEach(b => b.addEventListener('click', () => { UI.bg = b.dataset.bg; dirty = true; ui(); }));
 $('undo').onclick = undo; $('redo').onclick = redo;
-$('zin').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
-$('zout').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); };
-$('zfit').onclick = fit;
+// Button zoom and "Fit" glide to the target instead of jumping; any new input takes over from where the view is.
+let viewAnim = 0;
+function glideView(to) {
+  cancelAnimationFrame(viewAnim);
+  if (reducedMotion.matches) { Object.assign(V, to); clampView(); dirty = true; ui(); return; }
+  const from = { ...V }, t0 = performance.now(), dur = 260, ease = u => 1 - Math.pow(1 - u, 3);
+  const step = now => { const u = Math.min(1, (now - t0) / dur), e = ease(u);
+    const s = from.s * Math.pow(to.s / from.s, e); // zoom in log space so it feels even
+    V.s = s; V.x = from.x + (to.x - from.x) * e; V.y = from.y + (to.y - from.y) * e; clampView(); dirty = true; ui();
+    if (u < 1) viewAnim = requestAnimationFrame(step); };
+  viewAnim = requestAnimationFrame(step);
+}
+function zoomBy(f) {
+  const r = stage.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2, ns = Math.min(32, Math.max(0.01, V.s * f));
+  glideView({ s: ns, x: cx - (cx - V.x) * ns / V.s, y: cy - (cy - V.y) * ns / V.s });
+}
+$('zin').onclick = () => zoomBy(1.25);
+$('zout').onclick = () => zoomBy(0.8);
+$('zfit').onclick = () => { const keep = { ...V }; fit(); const to = { ...V }; Object.assign(V, keep); glideView(to); };
+cv.addEventListener('pointerdown', () => cancelAnimationFrame(viewAnim), true);
 $('brand').onclick = () => { fit(); $('inspector').scrollTo({ top: 0, behavior: 'smooth' }); };
 $('canvas-chip').onclick = () => { setActive(null, false); $('d-canvas').open = true; $('d-canvas').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('cw').focus({ preventScroll: true }); };
 document.querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => { P.layout.type = b.dataset.lt; ui(); }));
@@ -1497,22 +1533,31 @@ function placeMenu() { // under the + button, or above it when there is no room 
   const h = m.offsetHeight, below = r.bottom + 6 + h <= innerHeight - 8;
   m.style.top = Math.max(8, below ? r.bottom + 6 : r.top - 6 - h) + 'px';
 }
+// Popovers and menus leave the way they came (scale toward their anchor + fade) and can be reopened mid-exit.
+const isOpen = el => !el.hidden && !el.classList.contains('closing');
+function showLayer(el, open) {
+  if (open) { el.classList.remove('closing'); el.hidden = false; return; }
+  if (el.hidden || el.classList.contains('closing')) return;
+  el.classList.add('closing');
+  const done = () => { if (el.classList.contains('closing')) { el.hidden = true; el.classList.remove('closing'); } };
+  el.addEventListener('animationend', done, { once: true }); setTimeout(done, 220); // fallback when motion is reduced
+}
 function setMenu(open, step = 'main') {
   const m = $('add-menu'), b = $('la-add');
   $('menu-main').hidden = step !== 'main'; $('menu-solid').hidden = step !== 'solid';
-  m.hidden = !open; b.setAttribute('aria-expanded', open);
+  showLayer(m, open); b.setAttribute('aria-expanded', open);
   if (open) { placeMenu(); (step === 'main' ? $('add-transparent') : $('solid-ok')).focus(); }
 }
 function markColor(attr, c) { document.querySelectorAll(`[${attr}]`).forEach(x => x.setAttribute('aria-pressed', x.getAttribute(attr).toLowerCase() === c.toLowerCase())); }
-$('la-add').onclick = () => setMenu($('add-menu').hidden);
+$('la-add').onclick = () => setMenu(!isOpen($('add-menu')));
 $('add-transparent').onclick = () => { setMenu(false); addFillLayer(''); };
 $('add-solid').onclick = () => { markColor('data-color', pendingColor); $('add-solid-color').value = pendingColor.toLowerCase(); setMenu(true, 'solid'); };
 document.querySelectorAll('[data-color]').forEach(x => x.addEventListener('click', () => { pendingColor = x.dataset.color; $('add-solid-color').value = pendingColor.toLowerCase(); markColor('data-color', pendingColor); }));
 $('add-solid-color').oninput = e => { pendingColor = e.target.value; markColor('data-color', pendingColor); };
 $('solid-cancel').onclick = () => setMenu(true, 'main');
 $('solid-ok').onclick = () => { setMenu(false); $('add-solid-sw').style.background = pendingColor; addFillLayer(pendingColor); };
-addEventListener('pointerdown', e => { if (!$('add-menu').hidden && !$('add-menu').contains(e.target) && !$('la-add').contains(e.target)) setMenu(false); }, true);
-addEventListener('keydown', e => { if (e.key === 'Escape' && !$('add-menu').hidden) { setMenu(false); $('la-add').focus(); } }, true);
+addEventListener('pointerdown', e => { if (isOpen($('add-menu')) && !$('add-menu').contains(e.target) && !$('la-add').contains(e.target)) setMenu(false); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen($('add-menu'))) { setMenu(false); $('la-add').focus(); } }, true);
 // changing a solid layer's colour swaps in a new source; the old one stays for undo
 function setFill(c) { const L = active(); if (!L || !L.fill || L.fill.toLowerCase() === c.toLowerCase()) return; L.src = makeFillSource(c); L.fill = c; previewCache.delete(L.id); push(); }
 $('fill').onchange = e => setFill(e.target.value);
@@ -1568,11 +1613,11 @@ $('ex-trim').onchange = e => { UI.trim = e.target.checked; ui(); };
 function setPop(open) {
   const pop = $('ex-pop'), b = $('export');
   if (open) { UI.exportErr = ''; const r = b.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(12, innerWidth - r.right) + 'px'; ui(); }
-  pop.hidden = !open; b.setAttribute('aria-expanded', open);
+  showLayer(pop, open); b.setAttribute('aria-expanded', open);
   if (open) $('toast').hidden = true; // a lingering toast would cover the dialog title on phones
   if (open) $('ex-go').focus();
 }
-addEventListener('pointerdown', e => { if (!$('ex-pop').hidden && !$('ex-pop').contains(e.target) && !$('export').contains(e.target)) setPop(false); }, true);
+addEventListener('pointerdown', e => { if (isOpen($('ex-pop')) && !$('ex-pop').contains(e.target) && !$('export').contains(e.target)) setPop(false); }, true);
 
 const icon = {
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -1620,6 +1665,7 @@ function renderLayerList() {
   $('lempty').hidden = true; // the inspector's empty note explains what to do when there are no layers
 }
 
+let lastHintKey = '', hintT = 0;
 function ui() {
   const n = P.layers.length, one = active(), hasSel = sel.size > 0;
   document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === UI.tool));
@@ -1627,6 +1673,7 @@ function ui() {
   $('undo').disabled = !(UI.draft || hi > 0); $('redo').disabled = !(hi < hist.length - 1);
   $('export').disabled = !n || UI.busy > 0;
   $('empty').hidden = n > 0 || UI.busy > 0;
+  document.querySelectorAll('.corner').forEach(c => c.hidden = !n); // zoom and canvas size mean nothing before there is an image
   $('zval').textContent = Math.round(V.s * 100) + '%';
   $('canvas-chip').textContent = `${P.canvas.width} × ${P.canvas.height}`;
   $('canvas-state').textContent = `${P.canvas.width}×${P.canvas.height}`;
@@ -1635,7 +1682,8 @@ function ui() {
   const target = multi ? t('{0} 個圖層', [sel.size]) : one ? one.name : t('整張作品');
   $('pill').hidden = !n;
   $('pill-target').textContent = multi ? (cut && one ? t('目前編輯：圖層「{0}」', [one.name]) : t('目前選取：{0} 個圖層', [sel.size])) : one ? t('目前編輯：圖層「{0}」', [one.name]) : t('目前編輯：整張作品');
-  $('hint').textContent = t(HINTS[UI.tool]);
+  const hintKey = UI.tool + '|' + (P.activeLayerId || '') + '|' + lang;
+  if (hintKey !== lastHintKey) { lastHintKey = hintKey; $('hint').textContent = t(HINTS[UI.tool]); $('hint').classList.remove('faded'); clearTimeout(hintT); hintT = setTimeout(() => $('hint').classList.add('faded'), 5000); }
   $('ctx-title').textContent = multi ? t('已選取 {0} 個圖層', [sel.size]) : target;
   $('sheet-title').textContent = !n ? 'KT Cutout' : multi ? t('已選取 {0} 個圖層', [sel.size]) : one ? one.name : t('整張作品');
   $('ctx-sub').textContent = multi ? t('可以一起移動、對齊、平均分布、複製或刪除；去白底會套用到全部選取的圖層。')
@@ -1722,7 +1770,7 @@ function alphaBox(c, k) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
   return e >= 0 ? [x0 + a, y0 + b, e - a + 1, f - b + 1] : null;
 }
-$('export').onclick = () => setPop($('ex-pop').hidden);
+$('export').onclick = () => setPop(!isOpen($('ex-pop')));
 $('ex-cancel').onclick = () => { setPop(false); $('export').focus(); };
 $('ex-go').onclick = async () => {
   if (!P.layers.length || UI.exporting) return;
@@ -1755,7 +1803,10 @@ $('ex-go').onclick = async () => {
 };
 
 let tt = 0;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4200); }
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.remove('closing'); el.hidden = true; void el.offsetWidth; el.hidden = false; // restart the entrance
+  clearTimeout(tt); tt = setTimeout(() => showLayer(el, false), 4200);
+}
 let st = 0;
 function setStatus(msg) { // transient status near the bottom of the canvas; stays while work is in progress
   const e = $('status'); e.textContent = msg; e.classList.toggle('idle', !msg); clearTimeout(st);
@@ -1779,10 +1830,10 @@ for (const [code, name] of Object.entries(LANGS)) {
 function setLangMenu(open) {
   const m = $('lang-menu'), b = $('lang');
   if (open) { const r = b.getBoundingClientRect(); m.style.top = (r.bottom + 6) + 'px'; m.style.right = Math.max(12, innerWidth - r.right) + 'px'; }
-  m.hidden = !open; b.setAttribute('aria-expanded', open);
+  showLayer(m, open); b.setAttribute('aria-expanded', open);
   if (open) (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus();
 }
-$('lang').onclick = () => setLangMenu($('lang-menu').hidden);
+$('lang').onclick = () => setLangMenu(!isOpen($('lang-menu')));
 $('lang-menu').addEventListener('keydown', e => {
   const items = [...$('lang-menu').querySelectorAll('button')], i = items.indexOf(document.activeElement);
   if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
@@ -1791,7 +1842,7 @@ $('lang-menu').addEventListener('keydown', e => {
   if (e.key === 'End') { e.preventDefault(); items.at(-1).focus(); }
   if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); setLangMenu(false); $('lang').focus(); }
 });
-addEventListener('pointerdown', e => { if (!$('lang-menu').hidden && !$('lang-menu').contains(e.target) && !$('lang').contains(e.target)) setLangMenu(false); }, true);
+addEventListener('pointerdown', e => { if (isOpen($('lang-menu')) && !$('lang-menu').contains(e.target) && !$('lang').contains(e.target)) setLangMenu(false); }, true);
 addEventListener('resize', () => setLangMenu(false));
 setLang(lang);
 resize(); setTool('select'); push(); fit();
