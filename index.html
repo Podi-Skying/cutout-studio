@@ -29,7 +29,7 @@
   --accent:#8FB6E6; --accent-ink:#0D1420; --soft:#1F3150; --cut:#E3B65C; --danger:#F07178;
   --glass:rgba(21,32,51,.72); --glass-edge:rgba(255,255,255,.08); --shadow:0 6px 24px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.35); color-scheme:dark}
 html,body{height:100%;margin:0}
-*{box-sizing:border-box}
+*{box-sizing:border-box;touch-action:manipulation} /* no double-tap page zoom anywhere; the canvas and sheet handle take all gestures themselves (touch-action:none) */
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;overflow:hidden;-webkit-font-smoothing:antialiased}
 .app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent} /* an editor, not a document: long-press must not select text or pop menus */
@@ -66,7 +66,7 @@ input[type=number],input[type=text],select{font:inherit;color:var(--ink);backgro
 input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0}
 /* stage + floating chrome (translucent material over the canvas) */
 .stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;touch-action:none}
-canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
   border:1px solid var(--glass-edge);box-shadow:var(--shadow);border-radius:14px}
 .palette{position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:5px;z-index:2}
