@@ -1151,9 +1151,17 @@ function cursor(sx, sy) {
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('ex-pop').hidden) { setPop(false); $('export').focus(); return; }
   const t = e.target, mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  // on form controls, buttons and links, keys belong to the control (space toggles, arrows move sliders, Enter activates)
+  // Keys that a focused control uses itself belong to that control: typing fields and dropdowns keep every key;
+  // buttons, switches and checkboxes keep Space and Enter; sliders also keep the arrow keys.
+  // Delete and Backspace never delete layers while a control has focus. Escape, tool letters and undo still work.
   const control = t.closest?.('input, select, textarea, button, summary, a, [contenteditable]');
-  if (control) { if (!(mod && (k === 'z' || k === 'y')) || ['INPUT', 'TEXTAREA'].includes(t.tagName) && !['checkbox', 'range'].includes(t.type)) return; }
+  if (control) {
+    const typing = t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !['checkbox', 'range', 'radio'].includes(t.type));
+    if (typing) return;
+    if ([' ', 'Enter', 'Delete', 'Backspace'].includes(e.key)) return;
+    if (t.type === 'range' && /^(Arrow|Home|End|Page)/.test(e.key)) return;
+    if (mod && !['z', 'y'].includes(k)) return;
+  }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 'd') { e.preventDefault(); duplicateSelected(); return; }
