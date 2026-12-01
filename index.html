@@ -795,8 +795,8 @@ function visibleCenter() { // centre of the part of the canvas that is on screen
   const x0 = Math.max(0, a), y0 = Math.max(0, b), x1 = Math.min(P.canvas.width, c), y1 = Math.min(P.canvas.height, d);
   return x1 > x0 && y1 > y0 ? [(x0 + x1) / 2, (y0 + y1) / 2] : [P.canvas.width / 2, P.canvas.height / 2];
 }
-function addLayerFromSource(srcId, name, i = 0) {
-  const s = sources.get(srcId), W = P.canvas.width, H = P.canvas.height;
+function addLayerFromSource(srcId, name, i = 0, growCanvas = false) {
+  const s = sources.get(srcId), W = growCanvas ? CANVAS_MAX_SIDE : P.canvas.width, H = growCanvas ? CANVAS_MAX_SIDE : P.canvas.height;
   const k = Math.min(1, W / s.w, H / s.h); // keep original pixels (100%) unless the image is larger than the canvas
   const [cx, cy] = visibleCenter();
   const L = { id: newId('layer'), name, src: srcId, w: s.w, h: s.h,
@@ -812,25 +812,24 @@ async function addFiles(list) {
   if (!ok.length) return;
   UI.busy += ok.length; renderLayerList();
   const failed = [], added = [], overBudget = [];
+  const firstImport = P.canvas.auto && !P.layers.length; // the first upload sizes the canvas to fit its layers
   for (let i = 0; i < ok.length; i++) {
     const f = ok[i], name = f.name || `貼上的圖片 ${i + 1}.png`;
     setStatus(`載入圖片 ${i + 1} / ${ok.length}：${name}`);
     try {
       const d = await decode(f);
-      if (P.canvas.auto && !P.layers.length && ok.length === 1) { // a single first image sets the canvas to its size
-        P.canvas.width = Math.min(CANVAS_MAX_SIDE, d.w); P.canvas.height = Math.min(CANVAS_MAX_SIDE, d.h); fit();
-      }
       const used = new Set(P.layers.map(l => l.src)); let area = 0; for (const sid of used) { const x = sources.get(sid); if (x) area += x.w * x.h; }
       if (area + d.w * d.h > PROJECT_MAX_AREA) { overBudget.push(name); continue; }
       const id = newId('src');
       sources.set(id, { img: d.img, w: d.w, h: d.h, name, thumb: makeThumb(d.img, d.w, d.h) });
-      const L = addLayerFromSource(id, name, added.length % 8);
+      const L = addLayerFromSource(id, name, added.length % 8, firstImport);
       if (d.w !== d.ow) toast(`${name} 太大（${d.ow}×${d.oh}），已縮成 ${d.w}×${d.h}。`);
       added.push(L);
     } catch (err) { failed.push(name); }
     finally { UI.busy--; renderLayerList(); }
     await new Promise(r => setTimeout(r, 0)); // keep the page responsive between images
   }
+  if (firstImport && added.length) fitCanvasToLayers(added);
   P.canvas.auto = false;
   if (added.length) { sel = new Set(added.map(l => l.id)); P.activeLayerId = added[added.length - 1].id; if (UI.tool !== 'select' && added.length > 1) setTool('select'); push(); }
   const problems = [failed.length && `${failed.length} 張無法開啟（檔案可能損壞）：${failed.join('、')}`,
@@ -875,6 +874,15 @@ function setActive(id, additive) {
   if (additive) { if (sel.has(id)) { sel.delete(id); if (P.activeLayerId === id) P.activeLayerId = [...sel].pop() || null; } else { sel.add(id); P.activeLayerId = id; } }
   else { sel = new Set(id ? [id] : []); P.activeLayerId = id; }
   UI.sel = -1; UI.draft = null; UI.before = false; dirty = true; sceneDirty = true; renderLayerList(); ui();
+}
+// Canvas = bounding box of the given layers (same as the 「符合所有圖層」 preset), moved to whole-pixel offsets
+// so layers at 100% stay pixel-exact.
+function fitCanvasToLayers(Ls) {
+  const [a, b, c, d] = aabb(Ls), x0 = Math.floor(a), y0 = Math.floor(b);
+  P.canvas.width = Math.max(16, Math.min(CANVAS_MAX_SIDE, Math.ceil(c - x0)));
+  P.canvas.height = Math.max(16, Math.min(CANVAS_MAX_SIDE, Math.ceil(d - y0)));
+  for (const L of P.layers) { L.t.x -= x0; L.t.y -= y0; }
+  fit();
 }
 function deleteSelected() {
   if (!sel.size) return;
