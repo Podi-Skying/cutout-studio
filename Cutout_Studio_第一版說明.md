@@ -2,7 +2,7 @@
 
 - **版本**：v1（2026-12-01）
 - **網址**：https://claude.ai/artifact/VLBAtPcF1pV4ThkwWLZkQV（目前只有你能開啟，要給別人用請從頁面右上角的分享設定開放）
-- **原始碼**：`/mnt/project-files/Cutout_Studio/cutout-studio_v1.html`（單一 HTML 檔，約 630 行，不需安裝任何套件）
+- **原始碼**：`/mnt/project-files/Cutout_Studio/index.html`（單一 HTML 檔，約 630 行，不需安裝任何套件）
 - **範圍**：依企劃書的 P0（MVP），另外提前加入 P1 的六角形、圓形、圓角方形遮罩
 
 ---

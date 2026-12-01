@@ -614,6 +614,11 @@ $('export').onclick = async () => {
       try { await downloads.save({ filename, data: blob }); toast(`已存成 ${filename}（${out.width} × ${out.height} px）`); return; }
       catch (err) { if (err?.code === 'declined') { toast('已取消儲存。'); return; } if (err?.code === 'rate_limited') { toast('上一個儲存視窗還開著，請先處理它。'); return; } }
     }
+    if (!window.claude) { // ordinary website: save the file directly
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      toast(`已下載 ${filename}（${out.width} × ${out.height} px）`); return;
+    }
     $('mimg').src = URL.createObjectURL(blob); $('modal').hidden = false;
   } catch (err) {
     toast('匯出失敗，圖片可能太大。試著關掉其他分頁，或換一張小一點的圖。');
