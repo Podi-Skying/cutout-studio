@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cutout Studio</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
 /* Layout: one-screen workbench. Tool bar on top, canvas fills the middle, settings panel right (desktop) or below (phone). */
 :root{
   --bg:#E9EDF2; --panel:#FFFFFF; --ink:#14243B; --muted:#56667C; --line:#D3DAE4;
   --accent:#173B68; --accent-ink:#FFFFFF; --soft:#DCEAF5; --cut:#D9A441; --danger:#B4232C;
-  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --font:system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0D1420; --panel:#152033; --ink:#E5ECF5; --muted:#93A3B9; --line:#28374E;
@@ -226,11 +224,11 @@ let dpr = 1, dirty = true, spaceDown = false;
 const clone = sh => sh.map(p => p.map(q => [q[0], q[1]]));
 function push() {
   S.hist = S.hist.slice(0, S.hi + 1);
-  S.hist.push({ shapes: clone(S.shapes), mode: S.mode });
+  S.hist.push({ shapes: clone(S.shapes), mode: S.mode, feather: S.feather });
   if (S.hist.length > 60) S.hist.shift();
   S.hi = S.hist.length - 1; afterChange();
 }
-function restore(h) { S.shapes = clone(h.shapes); S.mode = h.mode; S.sel = -1; afterChange(); }
+function restore(h) { S.shapes = clone(h.shapes); S.mode = h.mode; S.feather = h.feather; $('feather').value = h.feather; S.sel = -1; afterChange(); }
 function undo() {
   if (S.draft) { if (S.tool === 'poly' && S.draft.length > 1) S.draft.pop(); else S.draft = null; dirty = true; ui(); return; }
   if (S.hi > 0) { S.hi--; restore(S.hist[S.hi]); }
@@ -295,7 +293,7 @@ function makeSample() {
   g.beginPath(); g.moveTo(520, 1200); g.bezierCurveTo(520, 900, 620, 800, 800, 790); g.bezierCurveTo(980, 800, 1080, 900, 1080, 1200); g.fill();
   g.fillStyle = '#E8B994'; g.beginPath(); g.ellipse(800, 600, 150, 175, 0, 0, 7); g.fill();
   g.fillStyle = '#3A2A22'; g.beginPath(); g.ellipse(800, 520, 165, 120, 0, Math.PI, 0); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '500 44px "Noto Sans TC", sans-serif'; g.fillText('範例圖片：試著把人物切出來', 60, 100);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '500 44px system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif'; g.fillText('範例圖片：試著把人物切出來', 60, 100);
   // Pre-draw an example cut around the figure once loaded (skipped if the user opened their own image first)
   loadImageSrc(c.toDataURL('image/png'), 'sample', true, () => {
     const pts = []; const cx = 800;
@@ -666,6 +664,7 @@ $('zfit').onclick = fit;
 $('ghost').onchange = e => { S.ghost = e.target.checked; dirty = true; };
 $('trim').onchange = e => { S.trim = e.target.checked; ui(); };
 $('feather').oninput = e => { S.feather = +e.target.value; ui(); quickPreview(); };
+$('feather').onchange = () => { if (S.hist[S.hi]?.feather !== S.feather) push(); }; // one undo step per slider release
 $('wb-on').onchange = e => { S.wb.on = e.target.checked; S.wbBefore = false; applyWB(); };
 $('wb-tol').oninput = e => { S.wb.tol = +e.target.value; ui(); wbSoon(); };
 $('wb-soft').oninput = e => { S.wb.soft = +e.target.value; ui(); wbSoon(); };
