@@ -149,6 +149,9 @@ summary .val{margin-left:auto;font-weight:400}
 @keyframes pop-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);
   padding:9px 14px;border-radius:10px;font-size:13px;max-width:calc(100% - 32px);z-index:40;box-shadow:var(--shadow)}
+.shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
+.shapes button{flex-direction:column;gap:4px;border:1px solid var(--line);padding:8px 4px;font-size:12.5px}
+.shapes svg{width:22px;height:22px}
 .lt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .lt-cards button{flex-direction:column;gap:6px;padding:8px 4px;border:1px solid var(--line);font-size:12.5px;min-height:0}
 .lt-cards button[aria-pressed="true"]{background:var(--soft);color:var(--ink);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
@@ -299,6 +302,12 @@ summary .val{margin-left:auto;font-weight:400}
       <summary><span id="mask-title">遮罩</span><span class="val" id="mask-state"></span></summary>
       <div class="dbody">
         <p class="note" id="mask-target-note" style="margin:0 0 10px"></p>
+        <span class="lbl" style="margin-top:0">快速形狀</span>
+        <div class="shapes">
+          <button data-shape="hex" title="插入六角形遮罩"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/></svg>六角形</button>
+          <button data-shape="circle" title="插入圓形遮罩"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>圓形</button>
+          <button data-shape="round" title="插入圓角方形遮罩"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/></svg>圓角方形</button>
+        </div>
         <div class="seg" role="group" aria-label="裁切方式">
           <button id="mm-keep" aria-pressed="true">保留框內</button>
           <button id="mm-remove">挖掉框內</button>
@@ -721,6 +730,8 @@ function draw() {
       const p = polyPath(pts, mt.L);
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.setLineDash([]); ctx.stroke(p);
       ctx.lineWidth = 1.5; ctx.strokeStyle = i === UI.sel ? '#fff' : cut; ctx.setLineDash(i === UI.sel ? [] : [6, 4]); ctx.stroke(p);
+      if (UI.tool === 'edit' && i === UI.sel) { const bb = shapeBox(pts), [a, b] = mapPt(mt.L, [bb[2], bb[3]]);
+        ctx.setLineDash([]); ctx.fillStyle = cut; ctx.strokeStyle = '#173B68'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(a, b, 7, 0, 7); ctx.fill(); ctx.stroke(); }
       if (UI.tool === 'edit') for (const q of pts) { const [a, b] = mapPt(mt.L, q); ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#173B68'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.rect(a - 3.5, b - 3.5, 7, 7); ctx.fill(); ctx.stroke(); }
     });
     ctx.setLineDash([]);
@@ -1049,6 +1060,10 @@ cv.addEventListener('pointerdown', e => {
     // edit: anchors of the target mask
     const now = performance.now(), dbl = now - lastTap < 300; lastTap = now;
     const m = mt.m;
+    if (UI.sel !== -1 && m.shapes[UI.sel]) { // drag the gold dot to resize the selected shape from its top-left corner
+      const bb = shapeBox(m.shapes[UI.sel]), [a, b] = mapPt(mt.L, [bb[2], bb[3]]);
+      if (near(a, b, sx, sy, R + 2)) { act = { type: 'shapescale', m, i: UI.sel, L: mt.L, o: [bb[0], bb[1]], d0: Math.hypot(bb[2] - bb[0], bb[3] - bb[1]) || 1, base: m.shapes[UI.sel].map(q => [q[0], q[1]]), moved: false }; return; }
+    }
     let hv = null;
     for (let i = m.shapes.length - 1; i >= 0 && !hv; i--) for (let j = 0; j < m.shapes[i].length; j++) { const [a, b] = mapPt(mt.L, m.shapes[i][j]); if (near(a, b, sx, sy, R)) { hv = [i, j]; break; } }
     if (dbl && hv) { const p = m.shapes[hv[0]]; if (p.length > 3) { p.splice(hv[1], 1); push(); } else toast('形狀至少要有 3 個錨點。'); return; }
@@ -1093,6 +1108,8 @@ cv.addEventListener('pointermove', e => {
   }
   if (act.type === 'polyhold') { UI.draft.pts[UI.draft.pts.length - 1] = targetPoint(sx, sy, UI.draft.L ? layerById(UI.draft.L) : null); dirty = true; return; }
   if (act.type === 'vertex') { act.m.shapes[act.i][act.j] = targetPoint(sx, sy, act.L); act.moved = true; quickScene(); return; }
+  if (act.type === 'shapescale') { const ip = targetPoint(sx, sy, act.L), k = Math.max(0.05, Math.hypot(ip[0] - act.o[0], ip[1] - act.o[1]) / act.d0);
+    act.m.shapes[act.i] = act.base.map(q => [act.o[0] + (q[0] - act.o[0]) * k, act.o[1] + (q[1] - act.o[1]) * k]); act.moved = true; quickScene(); return; }
   if (act.type === 'shape') { const ip = targetPoint(sx, sy, act.L), dx = ip[0] - act.last[0], dy = ip[1] - act.last[1];
     for (const q of act.m.shapes[act.i]) { q[0] += dx; q[1] += dy; } act.last = ip; act.moved = true; quickScene(); }
 });
@@ -1127,6 +1144,7 @@ function closePoly() {
   const L = UI.draft.L ? layerById(UI.draft.L) : null;
   (L ? L.mask : P.composite.mask).shapes.push(UI.draft.pts); UI.draft = null; UI.hover = null; push();
 }
+function shapeBox(p) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); } return [a, b, c, d]; }
 function simplify(pts, eps) {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
@@ -1201,7 +1219,7 @@ const HINTS = {
   pan: '拖曳移動畫面・滾輪或雙指縮放',
   free: '按住拖曳畫出切線，放開自動接回起點',
   poly: '點一下加一點・點回起點或按 Enter 完成',
-  edit: '拖錨點改形狀・雙擊線段加點・雙擊錨點刪點'
+  edit: '拖內部移動・拖金色圓點縮放・拖錨點改形狀'
 };
 const CUT = ['free', 'poly', 'edit'];
 function setTool(t) {
@@ -1252,6 +1270,19 @@ $('op').onchange = () => push();
 $('sc-100').onclick = () => { const Ls = selected().filter(l => !l.locked && l.t.s !== 1); if (!Ls.length) return; for (const L of Ls) L.t.s = 1; push(); };
 // masks
 const curMask = () => maskTarget().m;
+function insertShape(kind) {
+  const mt = maskTarget(); if (!P.layers.length || mt.L?.locked) return;
+  const [a, b, w, h] = mt.L ? clipOf(mt.L) : [0, 0, P.canvas.width, P.canvas.height];
+  const cx = a + w / 2, cy = b + h / 2, r = Math.min(w, h) * 0.38, pts = [];
+  if (kind === 'hex') for (let i = 0; i < 6; i++) { const t = -Math.PI / 2 + i * Math.PI / 3; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+  if (kind === 'circle') for (let i = 0; i < 72; i++) { const t = i * Math.PI / 36; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+  if (kind === 'round') { const rr = r * 0.3;
+    for (const [qx, qy, a0] of [[cx + r - rr, cy - r + rr, -Math.PI / 2], [cx + r - rr, cy + r - rr, 0], [cx - r + rr, cy + r - rr, Math.PI / 2], [cx - r + rr, cy - r + rr, Math.PI]])
+      for (let i = 0; i <= 8; i++) { const t = a0 + i * Math.PI / 16; pts.push([qx + rr * Math.cos(t), qy + rr * Math.sin(t)]); } }
+  mt.m.shapes.push(pts); push();
+  setTool('edit'); UI.sel = mt.m.shapes.length - 1; dirty = true; // ready to move, resize or reshape
+}
+document.querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => insertShape(b.dataset.shape)));
 $('mm-keep').onclick = () => { const m = curMask(); if (m && m.mode !== 'keep') { m.mode = 'keep'; push(); } };
 $('mm-remove').onclick = () => { const m = curMask(); if (m && m.mode !== 'remove') { m.mode = 'remove'; push(); } };
 $('mf').oninput = e => { const m = curMask(); if (!m) return; m.feather = +e.target.value; ui(); quickScene(); };
@@ -1383,6 +1414,7 @@ function ui() {
     : (one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。` : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。')
       + (noShape ? '畫好第一條切線後，下面的設定才能使用。' : '');
   ['mm-keep', 'mm-remove', 'mf', 'ghost'].forEach(id => $(id).disabled = locked || noShape);
+  document.querySelectorAll('[data-shape]').forEach(b => b.disabled = !n || locked);
   $('mf').closest('.field').classList.toggle('off', locked || noShape);
   // cut tools are unavailable when the layer they would edit is locked, or before any image exists
   document.querySelectorAll('[data-tool="free"],[data-tool="poly"],[data-tool="edit"]').forEach(b => b.disabled = !n || locked || (b.dataset.tool === 'edit' && noShape));
