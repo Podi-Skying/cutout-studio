@@ -5,128 +5,171 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cutout Studio v2</title>
 <style>
-/* Layout: top bar; tools panel left, composition canvas middle, layers panel right (desktop).
-   On phones the two panels become one bottom sheet with tabs. */
+/* Layout: slim top bar; the canvas fills the window with a floating tool palette;
+   one inspector on the right shows only what applies to the current selection
+   (a layer, or the whole piece when nothing is selected). Phones: inspector becomes a bottom sheet. */
 :root{
   --bg:#E9EDF2; --panel:#FFFFFF; --ink:#14243B; --muted:#56667C; --line:#D3DAE4;
   --accent:#173B68; --accent-ink:#FFFFFF; --soft:#DCEAF5; --cut:#D9A441; --danger:#B4232C;
+  --glass:rgba(255,255,255,.72); --glass-edge:rgba(255,255,255,.6); --shadow:0 6px 24px rgba(20,36,59,.14),0 1px 3px rgba(20,36,59,.10);
   --font:system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0D1420; --panel:#152033; --ink:#E5ECF5; --muted:#93A3B9; --line:#28374E;
-  --accent:#8FB6E6; --accent-ink:#0D1420; --soft:#1F3150; --cut:#E3B65C; --danger:#F07178; color-scheme:dark}}
+  --accent:#8FB6E6; --accent-ink:#0D1420; --soft:#1F3150; --cut:#E3B65C; --danger:#F07178;
+  --glass:rgba(21,32,51,.72); --glass-edge:rgba(255,255,255,.08); --shadow:0 6px 24px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.35); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0D1420; --panel:#152033; --ink:#E5ECF5; --muted:#93A3B9; --line:#28374E;
-  --accent:#8FB6E6; --accent-ink:#0D1420; --soft:#1F3150; --cut:#E3B65C; --danger:#F07178; color-scheme:dark}
+  --accent:#8FB6E6; --accent-ink:#0D1420; --soft:#1F3150; --cut:#E3B65C; --danger:#F07178;
+  --glass:rgba(21,32,51,.72); --glass-edge:rgba(255,255,255,.08); --shadow:0 6px 24px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.35); color-scheme:dark}
 html,body{height:100%;margin:0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;overflow:hidden}
-.app{height:100%;display:grid;grid-template-rows:auto 1fr;grid-template-columns:260px 1fr 280px;
-  grid-template-areas:"bar bar bar" "tools stage layers"}
-header{grid-area:bar;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;overflow:hidden;-webkit-font-smoothing:antialiased}
+.app{height:100%;display:grid;grid-template-rows:auto 1fr;grid-template-columns:1fr 300px;grid-template-areas:"bar bar" "stage side"}
+/* top bar: identity, the main action, history, export */
+header{grid-area:bar;display:flex;align-items:center;gap:10px;
+  padding-block:8px;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));
   background:var(--panel);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;margin-right:4px;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:650;letter-spacing:-.01em;margin-right:6px;white-space:nowrap}
 .brand svg{width:22px;height:22px}
 .brand small{font-weight:500;color:var(--muted);font-family:var(--mono);font-size:11px}
-.group{display:flex;gap:4px;align-items:center;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .sep{flex:1}
-button,.btn{font:inherit;color:var(--ink);background:transparent;border:0;border-radius:8px;padding:7px 10px;cursor:pointer;
-  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:34px;line-height:1.2}
-button:hover{background:var(--soft)}
-button:focus-visible,input:focus-visible,select:focus-visible,label.btn:focus-within{outline:2px solid var(--cut);outline-offset:2px}
+button,.btn{font:inherit;color:var(--ink);background:transparent;border:0;border-radius:9px;padding:7px 10px;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:34px;line-height:1.2;
+  transition:transform 100ms ease-out,background-color 120ms ease-out}
+button:hover,.btn:hover{background:var(--soft)}
+button:active:not(:disabled),.btn:active{transform:scale(.96)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,label.btn:focus-within{outline:2px solid var(--cut);outline-offset:2px}
 button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-button:disabled{opacity:.4;cursor:default;background:transparent}
+button:disabled{opacity:.35;cursor:default;background:transparent}
 button svg,.btn svg{width:18px;height:18px;flex:none}
-.primary{background:var(--accent);color:var(--accent-ink);font-weight:500;padding:9px 14px}
-.primary:hover{background:var(--accent);filter:brightness(1.1)}
+.primary{background:var(--accent);color:var(--accent-ink);font-weight:550;padding:8px 14px}
+.primary:hover{background:var(--accent);filter:brightness(1.08)}
+.quiet{border:1px solid var(--line)}
 .danger{color:var(--danger)}
+.iconbtn{padding:7px;min-width:34px;justify-content:center}
 input[type=number],input[type=text],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:34px;width:100%}
-input[type=range]{width:100%;accent-color:var(--accent)}
-.panel{background:var(--panel);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:16px}
-#tools{grid-area:tools;border-right:1px solid var(--line)}
-#layers{grid-area:layers;border-left:1px solid var(--line)}
-.panel h2{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin:0 0 8px}
-.toolgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.toolgrid button{justify-content:flex-start}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
-.seg button{justify-content:center}
+input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0}
+/* stage + floating chrome (translucent material over the canvas) */
+.stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;touch-action:none}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  border:1px solid var(--glass-edge);box-shadow:var(--shadow);border-radius:14px}
+.palette{position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:5px;z-index:2}
+.palette button{width:40px;height:40px;padding:0;justify-content:center;border-radius:10px}
+.palette .div{height:1px;background:var(--line);margin:3px 6px}
+.pill{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:calc(100% - 140px);padding:6px 12px;font-size:12.5px;
+  display:flex;gap:8px;align-items:center;z-index:2;border-radius:999px}
+.pill b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pill span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--cut);flex:none}
+.corner{position:absolute;bottom:12px;display:flex;gap:2px;align-items:center;padding:3px;z-index:2;border-radius:11px}
+.corner.l{left:12px}.corner.r{right:12px}
+.corner button{min-height:30px;padding:4px 9px;font-size:12.5px}
+.corner .mono{font-family:var(--mono);font-size:12px;min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.status{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:6px 12px;font-size:12.5px;border-radius:999px;max-width:calc(100% - 320px);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2;transition:opacity 200ms ease}
+.status.idle{opacity:0;pointer-events:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.empty .card{pointer-events:auto;text-align:center;padding:28px;max-width:340px;display:flex;flex-direction:column;gap:12px;align-items:center;border-radius:20px}
+.empty strong{font-size:20px;letter-spacing:-.01em}
+.drop{position:absolute;inset:12px;border:2px dashed var(--accent);border-radius:16px;background:color-mix(in srgb,var(--panel) 85%,transparent);
+  display:grid;place-items:center;font-size:18px;font-weight:500;color:var(--accent);pointer-events:none;z-index:5}
+/* inspector */
+.inspector{grid-area:side;background:var(--panel);border-left:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+.blk{padding:14px 16px;border-bottom:1px solid var(--line)}
+.blk:last-child{border-bottom:0}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.hd h2{font-size:13px;font-weight:650;margin:0;letter-spacing:-.005em}
+.hd .val{font-size:12px}
+.ctx-title{font-size:16px;font-weight:650;letter-spacing:-.015em;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx-sub{font-size:12.5px;color:var(--muted);margin:2px 0 0}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.field{margin-top:12px}
+.field>.row>span:first-child{font-size:13px}
 .val{font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.note{font-size:12.5px;color:var(--muted);line-height:1.6;margin:6px 0 0}
-.warn{font-size:12.5px;color:var(--danger);line-height:1.6;margin:6px 0 0}
-.check{display:flex;gap:8px;align-items:center;cursor:pointer;margin-top:6px}
+.note{font-size:12.5px;color:var(--muted);line-height:1.55;margin:6px 0 0}
+.warn{font-size:12.5px;color:var(--danger);line-height:1.55;margin:6px 0 0}
+.check{display:flex;gap:8px;align-items:center;cursor:pointer;margin-top:8px;font-size:13px}
 .check input{accent-color:var(--accent);width:16px;height:16px;flex:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px}
+.seg button{justify-content:center;min-height:30px;font-size:13px}
+.lbl{font-size:12.5px;color:var(--muted);display:block;margin:10px 0 4px}
+/* switch row */
+.switch{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:13.5px}
+.switch input{appearance:none;-webkit-appearance:none;width:40px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background-color 150ms ease}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform 200ms cubic-bezier(.3,.7,.4,1)}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{transform:translateX(16px)}
+.switch input:disabled{opacity:.4}
+/* disclosure */
+details{border-bottom:1px solid var(--line)}
+details:last-of-type{border-bottom:0}
+summary{list-style:none;cursor:pointer;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:650}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);transition:transform 200ms ease;margin-right:4px}
+details[open]>summary::after{transform:rotate(45deg)}
+summary .val{margin-left:auto;font-weight:400}
+.dbody{padding:0 16px 14px}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
-.sw{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);padding:0;min-height:0}
+.sw{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);padding:0;min-height:0}
 .sw[aria-pressed="true"]{outline:2px solid var(--cut);outline-offset:2px;background-color:inherit}
 .sw.checker{background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/12px 12px}
 .sw.white{background:#fff}.sw.black{background:#111}.sw.navy{background:#173B68}.sw.gold{background:#D9A441}
-.lbl{font-size:12.5px;color:var(--muted);display:block;margin:8px 0 4px}
-.stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;touch-action:none}
-canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
-.statusbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:6px 10px;
-  background:color-mix(in srgb,var(--panel) 92%,transparent);border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
-.statusbar .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.statusbar #status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
-.zoom{display:flex;gap:2px;align-items:center}
-.zoom button{min-height:28px;padding:4px 8px}
-.zoom span{font-family:var(--mono);font-size:12px;min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
-.hint{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);background:var(--panel);color:var(--muted);
-  border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;pointer-events:none}
-.empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
-.empty .card{pointer-events:auto;text-align:center;background:var(--panel);border:1px dashed var(--line);border-radius:16px;padding:24px;max-width:340px;display:flex;flex-direction:column;gap:10px;align-items:center}
-.drop{position:absolute;inset:12px;border:2px dashed var(--accent);border-radius:16px;background:color-mix(in srgb,var(--panel) 85%,transparent);
-  display:grid;place-items:center;font-size:18px;font-weight:500;color:var(--accent);pointer-events:none}
 /* layers list */
-.llist{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
-.litem{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;padding:5px;border-radius:10px;border:1px solid transparent;cursor:pointer;user-select:none}
+.llist{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}
+.litem{display:grid;grid-template-columns:36px 1fr auto;gap:8px;align-items:center;padding:4px 4px 4px 6px;border-radius:9px;cursor:pointer;user-select:none;position:relative}
 .litem:hover{background:var(--soft)}
-.litem[aria-selected="true"]{border-color:var(--accent);background:var(--soft)}
-.litem.active{box-shadow:inset 3px 0 0 var(--cut)}
-.litem.hiddenl .lname{opacity:.45;text-decoration:line-through}
-.litem.dragover{border-top:2px solid var(--cut)}
-.thumb{width:44px;height:44px;border-radius:6px;background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/10px 10px;display:block}
+.litem[aria-selected="true"]{background:var(--soft)}
+.litem.active::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--cut)}
+.litem.hiddenl .lname,.litem.hiddenl .thumb{opacity:.4}
+.litem.dragover{box-shadow:inset 0 2px 0 var(--cut)}
+.thumb{width:36px;height:36px;border-radius:6px;background:conic-gradient(#ccc 25%,#fff 0 50%,#ccc 0 75%,#fff 0) 0 0/8px 8px;display:block}
 .lname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .lsub{font-size:11px;color:var(--muted);font-family:var(--mono)}
-.lbtns{display:flex;gap:0}
-.lbtns button{padding:5px;min-height:30px}
-.lbtns svg{width:16px;height:16px}
-.litem.loading{cursor:default;color:var(--muted);font-size:12.5px}
-.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.actions button{justify-content:center;padding:6px 4px;font-size:12.5px;border:1px solid var(--line)}
-.aligns{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
-.aligns button{justify-content:center;padding:6px 0;border:1px solid var(--line)}
-.lock{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--muted);line-height:1.5;border-top:1px solid var(--line);padding-top:12px;margin-top:auto}
-.lock svg{width:16px;height:16px;flex:none;margin-top:2px}
-.toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);
-  padding:9px 14px;border-radius:10px;font-size:13px;max-width:calc(100% - 32px);z-index:20}
-.tabs{display:none}
+.lbtns{display:flex;opacity:.55;transition:opacity 120ms ease}
+.litem:hover .lbtns,.litem[aria-selected="true"] .lbtns,.litem:focus-within .lbtns{opacity:1}
+.lbtns button{padding:5px;min-height:28px;min-width:28px;justify-content:center}
+.lbtns svg{width:15px;height:15px}
+.litem.loading{cursor:default;color:var(--muted);font-size:12.5px;padding:10px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.grid6{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.grid4 button,.grid6 button{justify-content:center;padding:6px 2px;font-size:12.5px;border:1px solid var(--line)}
+.foot{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);line-height:1.5;padding:14px 16px;margin-top:auto}
+.foot svg{width:15px;height:15px;flex:none;margin-top:2px}
+/* export popover, anchored to its button */
+.pop{position:fixed;z-index:30;width:280px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);transform-origin:top right;animation:pop-in 160ms cubic-bezier(.2,.8,.2,1)}
+@keyframes pop-in{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);
+  padding:9px 14px;border-radius:10px;font-size:13px;max-width:calc(100% - 32px);z-index:40;box-shadow:var(--shadow)}
 @media (max-width:760px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto auto;grid-template-areas:"bar" "stage" "tabs" "sheet"}
-  header{gap:6px;padding-block:8px}
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;grid-template-areas:"bar" "stage" "side"}
   .tl{display:none}
   .brand span{display:none}
-  .tabs{grid-area:tabs;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 10px 0;background:var(--panel);border-top:1px solid var(--line)}
-  .tabs button{justify-content:center;min-height:40px}
-  #tools,#layers{grid-area:sheet}
-  .panel{border:0!important;max-height:40vh;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));
-    padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
-  .app[data-tab="tools"] #layers,.app[data-tab="layers"] #tools{display:none}
-  .hint{display:none}
-  .statusbar .desk{display:none}
-  .lock{margin-top:0}
+  .inspector{border-left:0;border-top:1px solid var(--line);max-height:42vh;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .palette{left:50%;top:auto;bottom:10px;transform:translateX(-50%);flex-direction:row}
+  .palette .div{width:1px;height:auto;margin:6px 3px}
+  .palette button{width:44px;height:44px}
+  .corner{display:none}
+  .pill{top:8px;max-width:calc(100% - 24px)}
+  .pill span{display:none}
+  .status{bottom:66px;max-width:calc(100% - 24px)}
+  .llist{max-height:none}
   button{min-height:40px}
-  .lbtns button{min-height:38px;padding:8px}
+  .lbtns{opacity:1}
+  .lbtns button{min-height:36px;min-width:36px}
+  .pop{left:12px!important;right:12px;width:auto}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (prefers-reduced-transparency:reduce){.glass{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){.glass{background:var(--panel);border-color:var(--ink)}}
 </style>
 </head>
 <body>
-<div class="app" id="app" data-tab="layers">
+<div class="app" id="app">
   <header>
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 14 6l4 4L7 21H3z"/><path d="m14 6 2-2 4 4-2 2"/></svg>
@@ -137,200 +180,199 @@ canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
       <span class="tl">新增圖片</span>
     </label>
     <input id="file" type="file" accept="image/png,image/jpeg" multiple hidden>
-    <div class="seg" role="group" aria-label="合成模式">
-      <button id="mode-free" aria-pressed="true" title="自由合成">自由<span class="tl">合成</span></button>
-      <button id="mode-auto" title="自動排版">自動<span class="tl">排版</span></button>
-    </div>
-    <div class="group">
-      <button id="undo" title="復原 (Ctrl/⌘+Z)" aria-label="復原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-      <button id="redo" title="重做 (Ctrl/⌘+Shift+Z)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-    </div>
-    <button id="canvas-btn" title="畫布設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 4v16"/></svg><span class="tl">畫布</span></button>
     <div class="sep"></div>
-    <button class="primary" id="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4M4 20h16"/></svg>匯出 PNG</button>
+    <button id="undo" class="iconbtn" title="復原 (Ctrl/⌘+Z)" aria-label="復原"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="redo" class="iconbtn" title="重做 (Ctrl/⌘+Shift+Z)" aria-label="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button class="primary" id="export" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4M4 20h16"/></svg>匯出</button>
   </header>
-
-  <aside class="panel" id="tools" aria-label="工具面板">
-    <section>
-      <h2>工具</h2>
-      <div class="toolgrid" role="toolbar" aria-label="工具">
-        <button data-tool="select" title="選取與變形 (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 14 7-6 2-2 6z"/></svg>選取</button>
-        <button data-tool="pan" title="移動畫面 (H，或按住空白鍵)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5m0-6a1.5 1.5 0 0 1 3 0v6m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 15"/></svg>平移</button>
-        <button data-tool="free" title="手繪裁切 (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18c3-1 3-6 6-7s4 4 7 2 2-6 3-7"/></svg>手繪</button>
-        <button data-tool="poly" title="多邊形裁切 (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 3 8l9-5 8 6-3 10z"/></svg>多邊形</button>
-        <button data-tool="edit" title="調整錨點 (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="5" height="5"/><rect x="16" y="16" width="5" height="5"/><path d="M8 5.5h8.5V16"/></svg>錨點</button>
-      </div>
-    </section>
-
-    <section id="sec-mask">
-      <h2>遮罩</h2>
-      <div class="seg" role="group" aria-label="遮罩目標">
-        <button id="tg-layer" aria-pressed="true">目前圖層</button>
-        <button id="tg-comp">整體合成</button>
-      </div>
-      <p class="note" id="mask-target-note"></p>
-      <div class="seg" style="margin-top:8px" role="group" aria-label="裁切方式">
-        <button id="mm-keep" aria-pressed="true">保留框內</button>
-        <button id="mm-remove">挖掉框內</button>
-      </div>
-      <div class="row" style="margin-top:10px"><span>邊緣羽化</span><span class="val" id="mf-v">0 px</span></div>
-      <input id="mf" type="range" min="0" max="40" step="1" value="0" aria-label="邊緣羽化">
-      <label class="check"><input type="checkbox" id="ghost" checked>淡淡顯示被裁掉的部分</label>
-      <button id="mask-reset" class="danger" style="padding-left:0;margin-top:4px">重設這個遮罩</button>
-    </section>
-
-    <section id="sec-wb">
-      <h2>移除白色背景</h2>
-      <div class="seg" role="group" aria-label="去背目標">
-        <button id="wt-layer" aria-pressed="true">目前圖層</button>
-        <button id="wt-comp">整體合成</button>
-      </div>
-      <label class="check"><input type="checkbox" id="wb-on">把白色或接近白色的背景變透明</label>
-      <div id="wb-opts" hidden>
-        <div class="row" style="margin-top:8px"><span>白色容差</span><span class="val" id="wb-tolv">20</span></div>
-        <input id="wb-tol" type="range" min="0" max="100" step="1" value="20" aria-label="白色容差">
-        <div class="seg" style="margin-top:8px" role="group" aria-label="背景判定">
-          <button id="wb-edge" aria-pressed="true" title="只移除和圖片邊緣相連的白色">連接邊界</button>
-          <button id="wb-all" title="移除所有符合的白色">全圖白色</button>
-        </div>
-        <div class="row" style="margin-top:8px"><span>邊緣柔化</span><span class="val" id="wb-softv">1 px</span></div>
-        <input id="wb-soft" type="range" min="0" max="5" step="1" value="1" aria-label="邊緣柔化">
-      </div>
-      <p class="note" id="wb-note"></p>
-    </section>
-
-    <section id="sec-layout" hidden>
-      <h2>自動排版</h2>
-      <div class="seg" role="group" aria-label="版型">
-        <button data-lt="grid" aria-pressed="true">網格</button>
-        <button data-lt="rows">等高</button>
-        <button data-lt="collage">拼貼</button>
-      </div>
-      <div class="row2" style="margin-top:4px">
-        <div><span class="lbl" id="lt-cols-l">欄數</span><select id="lt-cols"></select></div>
-        <div><span class="lbl">間距 px</span><input id="lt-gap" type="number" min="0" max="1000" value="24"></div>
-      </div>
-      <span class="lbl">外圍留白 px</span><input id="lt-pad" type="number" min="0" max="2000" value="48">
-      <label class="check"><input type="checkbox" id="lt-uniform" checked>統一縮放到儲存格大小</label>
-      <label class="check"><input type="checkbox" id="lt-fill">填滿儲存格並裁切（改變可見比例）</label>
-      <p class="note">排版只改變位置和大小，不會修改圖片。排版後仍可手動調整，切回「自由合成」會保留目前版面。</p>
-      <button class="primary" id="lt-apply" style="margin-top:8px;width:100%;justify-content:center">套用排版</button>
-    </section>
-
-    <section id="sec-canvas">
-      <h2>畫布</h2>
-      <div class="row2">
-        <div><span class="lbl">寬 px</span><input id="cw" type="number" min="16" max="8192" value="2000"></div>
-        <div><span class="lbl">高 px</span><input id="ch" type="number" min="16" max="8192" value="2000"></div>
-      </div>
-      <span class="lbl">常用尺寸</span>
-      <select id="cpreset">
-        <option value="">自訂</option>
-        <option value="1080x1080">1080 × 1080（IG 正方形）</option>
-        <option value="1080x1350">1080 × 1350（IG 直式）</option>
-        <option value="1920x1080">1920 × 1080（橫式 16:9）</option>
-        <option value="2000x2000">2000 × 2000</option>
-        <option value="fit">符合所有圖層</option>
-      </select>
-      <button id="c-apply" style="margin-top:6px;border:1px solid var(--line);width:100%;justify-content:center">套用畫布尺寸</button>
-    </section>
-
-    <section>
-      <h2>預覽背景</h2>
-      <div class="swatches" role="group" aria-label="預覽背景">
-        <button class="sw checker" data-bg="checker" aria-pressed="true" title="透明棋盤格" aria-label="透明棋盤格"></button>
-        <button class="sw white" data-bg="#ffffff" title="白" aria-label="白色"></button>
-        <button class="sw black" data-bg="#111111" title="黑" aria-label="黑色"></button>
-        <button class="sw navy" data-bg="#173B68" title="海軍藍" aria-label="海軍藍"></button>
-        <button class="sw gold" data-bg="#D9A441" title="金" aria-label="金色"></button>
-      </div>
-      <p class="note">只影響預覽，匯出一律是透明背景。</p>
-    </section>
-
-    <section>
-      <h2>匯出</h2>
-      <span class="lbl">輸出尺寸</span>
-      <select id="ex-scale">
-        <option value="0.5">0.5×</option>
-        <option value="1" selected>1×（畫布原尺寸）</option>
-        <option value="2">2×</option>
-      </select>
-      <label class="check"><input type="checkbox" id="ex-trim">裁到內容範圍（去掉多餘透明邊）</label>
-      <p class="note mono" id="ex-info"></p>
-    </section>
-
-    <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      圖片只在你的瀏覽器裡處理，不會上傳，也不會儲存。頁面不載入任何外部資源。</div>
-  </aside>
 
   <div class="stage" id="stage">
     <canvas id="view" aria-label="合成畫布"></canvas>
-    <div class="hint" id="hint"></div>
+
+    <div class="palette glass" role="toolbar" aria-label="工具">
+      <button data-tool="select" title="選取與變形 (V)" aria-label="選取"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 14 7-6 2-2 6z"/></svg></button>
+      <button data-tool="pan" title="移動畫面 (H，或按住空白鍵)" aria-label="平移"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5m0-6a1.5 1.5 0 0 1 3 0v6m0-5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 15"/></svg></button>
+      <div class="div" aria-hidden="true"></div>
+      <button data-tool="free" title="手繪裁切 (F)" aria-label="手繪裁切"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 18c3-1 3-6 6-7s4 4 7 2 2-6 3-7"/></svg></button>
+      <button data-tool="poly" title="多邊形裁切 (P)" aria-label="多邊形裁切"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 3 8l9-5 8 6-3 10z"/></svg></button>
+      <button data-tool="edit" title="調整錨點 (E)" aria-label="調整錨點"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="5" height="5"/><rect x="16" y="16" width="5" height="5"/><path d="M8 5.5h8.5V16"/></svg></button>
+    </div>
+
+    <div class="pill glass" id="pill" hidden><i class="dot" aria-hidden="true"></i><b id="pill-target"></b><span id="hint"></span></div>
+
+    <div class="corner l glass">
+      <button id="zout" title="縮小" aria-label="縮小">−</button>
+      <span class="mono" id="zval">100%</span>
+      <button id="zin" title="放大" aria-label="放大">＋</button>
+      <button id="zfit" title="符合視窗 (0)">符合</button>
+    </div>
+    <div class="corner r glass">
+      <button id="canvas-chip" class="mono" title="畫布尺寸（按一下調整）"></button>
+    </div>
+    <div class="status glass idle" id="status" role="status"></div>
+
     <div class="empty" id="empty">
-      <div class="card">
+      <div class="card glass">
         <strong>開始合成</strong>
-        <span class="note" style="margin:0">按「新增圖片」一次選多張，或把圖片拖進來。也可以直接貼上（Ctrl/⌘+V）。</span>
+        <span class="note" style="margin:0">一次選多張圖片，或直接拖進來、貼上（Ctrl/⌘+V）。</span>
         <label class="btn primary" for="file">選擇圖片</label>
-        <button id="sample">載入範例圖片</button>
+        <button id="sample">用範例圖片試試</button>
       </div>
     </div>
     <div class="drop" id="drop" hidden>放開即可新增圖片</div>
-    <div class="statusbar">
-      <div class="zoom">
-        <button id="zout" title="縮小" aria-label="縮小">−</button>
-        <span id="zval">100%</span>
-        <button id="zin" title="放大" aria-label="放大">＋</button>
-        <button id="zfit" title="符合視窗 (0)">符合</button>
+  </div>
+
+  <aside class="inspector" id="inspector" aria-label="檢視器">
+    <div class="blk">
+      <div class="hd"><h2>圖層</h2>
+        <div class="row" style="gap:2px">
+          <button id="la-dup" class="iconbtn" title="複製 (Ctrl/⌘+D)" aria-label="複製圖層"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+          <button id="la-del" class="iconbtn danger" title="刪除 (Delete)" aria-label="刪除選取的圖層"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+        </div>
       </div>
-      <span class="mono desk" id="sb-canvas"></span>
-      <span class="desk" id="sb-count"></span>
-      <span id="status"></span>
+      <ul class="llist" id="llist"></ul>
+      <p class="note" id="lempty" style="margin:0">還沒有圖層。</p>
     </div>
-  </div>
 
-  <div class="tabs" role="tablist">
-    <button id="tab-tools" role="tab">工具</button>
-    <button id="tab-layers" role="tab" aria-pressed="true">圖層</button>
-  </div>
+    <div class="blk">
+      <p class="ctx-title" id="ctx-title">整張作品</p>
+      <p class="ctx-sub" id="ctx-sub"></p>
 
-  <aside class="panel" id="layers" aria-label="圖層面板">
-    <section>
-      <div class="row"><h2 style="margin:0">圖層</h2><span class="val" id="lcount"></span></div>
-      <ul class="llist" id="llist" style="margin-top:8px"></ul>
-      <p class="note" id="lempty">還沒有圖層。</p>
-    </section>
-    <section id="sec-layer-actions">
-      <div class="actions">
-        <button id="la-top" title="置於頂層 (Shift+])">置頂</button>
-        <button id="la-up" title="上移一層 (])">上移</button>
-        <button id="la-down" title="下移一層 ([)">下移</button>
-        <button id="la-bottom" title="置於底層 (Shift+[)">置底</button>
-        <button id="la-dup" title="複製 (Ctrl/⌘+D)">複製</button>
-        <button id="la-rename" title="重新命名">命名</button>
-        <button id="la-all" title="全選 (Ctrl/⌘+A)">全選</button>
-        <button id="la-del" class="danger" title="刪除 (Delete)">刪除</button>
+      <div id="ctx-layer">
+        <div class="field">
+          <div class="row"><span>大小</span><span class="val" id="sc-v">—</span></div>
+          <button id="sc-100" class="quiet" style="margin-top:6px;width:100%;justify-content:center" title="設回原始像素大小，畫質最清楚">100%（原始像素）</button>
+          <p class="warn" id="sc-warn" hidden>放大超過 100% 會變模糊，放大無法產生原圖沒有的細節。</p>
+        </div>
+        <div class="field">
+          <div class="row"><span>不透明度</span><span class="val" id="op-v">100%</span></div>
+          <input id="op" type="range" min="0" max="100" step="1" value="100" aria-label="圖層不透明度">
+        </div>
       </div>
-      <div class="row" style="margin-top:12px"><span>不透明度</span><span class="val" id="op-v">100%</span></div>
-      <input id="op" type="range" min="0" max="100" step="1" value="100" aria-label="圖層不透明度">
-      <div class="row" style="margin-top:12px"><span>縮放</span><span class="val" id="sc-v">—</span></div>
-      <button id="sc-100" style="margin-top:4px;border:1px solid var(--line);width:100%;justify-content:center" title="把選取的圖層設回原始像素大小，畫質最清楚">100%（原始像素）</button>
-      <p class="warn" id="sc-warn" hidden>放大超過 100% 的圖層會變模糊：放大無法產生原圖沒有的細節。</p>
-      <span class="lbl">對齊（多選時對齊選取範圍，單選時對齊畫布）</span>
-      <div class="aligns">
-        <button data-al="l" title="靠左對齊" aria-label="靠左對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3v18"/><rect x="7" y="6" width="12" height="4"/><rect x="7" y="14" width="7" height="4"/></svg></button>
-        <button data-al="cx" title="水平置中" aria-label="水平置中"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18"/><rect x="5" y="6" width="14" height="4"/><rect x="8" y="14" width="8" height="4"/></svg></button>
-        <button data-al="r" title="靠右對齊" aria-label="靠右對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 3v18"/><rect x="5" y="6" width="12" height="4"/><rect x="10" y="14" width="7" height="4"/></svg></button>
-        <button data-al="t" title="靠上對齊" aria-label="靠上對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4h18"/><rect x="6" y="7" width="4" height="12"/><rect x="14" y="7" width="4" height="7"/></svg></button>
-        <button data-al="cy" title="垂直置中" aria-label="垂直置中"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><rect x="6" y="5" width="4" height="14"/><rect x="14" y="8" width="4" height="8"/></svg></button>
-        <button data-al="b" title="靠下對齊" aria-label="靠下對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 20h18"/><rect x="6" y="5" width="4" height="12"/><rect x="14" y="10" width="4" height="7"/></svg></button>
+    </div>
+
+    <details id="d-wb">
+      <summary>移除白色背景<span class="val" id="wb-state"></span></summary>
+      <div class="dbody">
+        <label class="switch">自動把白色背景變透明<input type="checkbox" id="wb-on" role="switch"></label>
+        <div id="wb-opts" hidden>
+          <div class="field"><div class="row"><span>白色容差</span><span class="val" id="wb-tolv">20</span></div>
+            <input id="wb-tol" type="range" min="0" max="100" step="1" value="20" aria-label="白色容差"></div>
+          <div class="seg" style="margin-top:12px" role="group" aria-label="背景判定">
+            <button id="wb-edge" aria-pressed="true" title="只移除和圖片邊緣相連的白色">連接邊界</button>
+            <button id="wb-all" title="移除所有符合的白色">全圖白色</button>
+          </div>
+          <div class="field"><div class="row"><span>邊緣柔化</span><span class="val" id="wb-softv">1 px</span></div>
+            <input id="wb-soft" type="range" min="0" max="5" step="1" value="1" aria-label="邊緣柔化"></div>
+        </div>
+        <p class="note" id="wb-note"></p>
       </div>
-      <div class="row2" style="margin-top:6px">
-        <button id="dist-h" style="border:1px solid var(--line);justify-content:center" title="水平平均分布（至少 3 個圖層）">水平平均分布</button>
-        <button id="dist-v" style="border:1px solid var(--line);justify-content:center" title="垂直平均分布（至少 3 個圖層）">垂直平均分布</button>
+    </details>
+
+    <details id="d-mask">
+      <summary>遮罩<span class="val" id="mask-state"></span></summary>
+      <div class="dbody">
+        <p class="note" id="mask-target-note" style="margin:0 0 10px"></p>
+        <div class="seg" role="group" aria-label="裁切方式">
+          <button id="mm-keep" aria-pressed="true">保留框內</button>
+          <button id="mm-remove">挖掉框內</button>
+        </div>
+        <div class="field"><div class="row"><span>邊緣羽化</span><span class="val" id="mf-v">0 px</span></div>
+          <input id="mf" type="range" min="0" max="40" step="1" value="0" aria-label="邊緣羽化"></div>
+        <label class="check"><input type="checkbox" id="ghost" checked>淡淡顯示被裁掉的部分</label>
+        <button id="mask-reset" class="danger" style="padding-left:0;margin-top:6px">清除遮罩</button>
       </div>
-      <p class="note">拖曳圖層列可調整順序。按住 Shift 或 Ctrl/⌘ 點選可多選。</p>
-    </section>
+    </details>
+
+    <details id="d-arrange">
+      <summary>排列與對齊</summary>
+      <div class="dbody">
+        <div class="grid4">
+          <button id="la-top" title="置於頂層 (Shift+])">置頂</button>
+          <button id="la-up" title="上移一層 (])">上移</button>
+          <button id="la-down" title="下移一層 ([)">下移</button>
+          <button id="la-bottom" title="置於底層 (Shift+[)">置底</button>
+        </div>
+        <span class="lbl" id="al-note">對齊畫布</span>
+        <div class="grid6">
+          <button data-al="l" title="靠左對齊" aria-label="靠左對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3v18"/><rect x="7" y="6" width="12" height="4"/><rect x="7" y="14" width="7" height="4"/></svg></button>
+          <button data-al="cx" title="水平置中" aria-label="水平置中"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v18"/><rect x="5" y="6" width="14" height="4"/><rect x="8" y="14" width="8" height="4"/></svg></button>
+          <button data-al="r" title="靠右對齊" aria-label="靠右對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 3v18"/><rect x="5" y="6" width="12" height="4"/><rect x="10" y="14" width="7" height="4"/></svg></button>
+          <button data-al="t" title="靠上對齊" aria-label="靠上對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4h18"/><rect x="6" y="7" width="4" height="12"/><rect x="14" y="7" width="4" height="7"/></svg></button>
+          <button data-al="cy" title="垂直置中" aria-label="垂直置中"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><rect x="6" y="5" width="4" height="14"/><rect x="14" y="8" width="4" height="8"/></svg></button>
+          <button data-al="b" title="靠下對齊" aria-label="靠下對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 20h18"/><rect x="6" y="5" width="4" height="12"/><rect x="14" y="10" width="4" height="7"/></svg></button>
+        </div>
+        <div class="row2" style="margin-top:6px">
+          <button id="dist-h" class="quiet" style="justify-content:center" title="至少選 3 個圖層">水平平均</button>
+          <button id="dist-v" class="quiet" style="justify-content:center" title="至少選 3 個圖層">垂直平均</button>
+        </div>
+        <div class="row2" style="margin-top:6px">
+          <button id="la-rename" class="quiet" style="justify-content:center">重新命名</button>
+          <button id="la-all" class="quiet" style="justify-content:center">全選圖層</button>
+        </div>
+      </div>
+    </details>
+
+    <details id="d-layout">
+      <summary>自動排版</summary>
+      <div class="dbody">
+        <div class="seg" role="group" aria-label="版型">
+          <button data-lt="grid" aria-pressed="true">網格</button>
+          <button data-lt="rows">等高</button>
+          <button data-lt="collage">拼貼</button>
+        </div>
+        <div class="row2">
+          <div><span class="lbl" id="lt-cols-l">欄數</span><select id="lt-cols"></select></div>
+          <div><span class="lbl">間距 px</span><input id="lt-gap" type="number" min="0" max="1000" value="24"></div>
+        </div>
+        <span class="lbl">外圍留白 px</span><input id="lt-pad" type="number" min="0" max="2000" value="48">
+        <label class="check"><input type="checkbox" id="lt-uniform" checked>統一縮放到格子大小</label>
+        <label class="check"><input type="checkbox" id="lt-fill">填滿格子並裁切</label>
+        <button class="primary" id="lt-apply" style="margin-top:12px;width:100%;justify-content:center">套用排版</button>
+        <p class="note">只改位置和大小，不改圖片；之後仍可手動調整。</p>
+      </div>
+    </details>
+
+    <details id="d-canvas">
+      <summary>畫布與預覽<span class="val" id="canvas-state"></span></summary>
+      <div class="dbody">
+        <div class="row2">
+          <div><span class="lbl" style="margin-top:0">寬 px</span><input id="cw" type="number" min="16" max="8192" value="2000"></div>
+          <div><span class="lbl" style="margin-top:0">高 px</span><input id="ch" type="number" min="16" max="8192" value="2000"></div>
+        </div>
+        <select id="cpreset" style="margin-top:6px" aria-label="常用尺寸">
+          <option value="">常用尺寸…</option>
+          <option value="1080x1080">1080 × 1080（IG 正方形）</option>
+          <option value="1080x1350">1080 × 1350（IG 直式）</option>
+          <option value="1920x1080">1920 × 1080（16:9）</option>
+          <option value="2000x2000">2000 × 2000</option>
+          <option value="fit">符合所有圖層</option>
+        </select>
+        <button id="c-apply" class="quiet" style="margin-top:6px;width:100%;justify-content:center">套用尺寸</button>
+        <span class="lbl">預覽背景（不影響匯出）</span>
+        <div class="swatches" role="group" aria-label="預覽背景">
+          <button class="sw checker" data-bg="checker" aria-pressed="true" title="透明棋盤格" aria-label="透明棋盤格"></button>
+          <button class="sw white" data-bg="#ffffff" title="白" aria-label="白色"></button>
+          <button class="sw black" data-bg="#111111" title="黑" aria-label="黑色"></button>
+          <button class="sw navy" data-bg="#173B68" title="海軍藍" aria-label="海軍藍"></button>
+          <button class="sw gold" data-bg="#D9A441" title="金" aria-label="金色"></button>
+        </div>
+      </div>
+    </details>
+
+    <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      圖片只在你的瀏覽器裡處理，不會上傳或儲存。</div>
   </aside>
+</div>
+
+<div class="pop" id="ex-pop" role="dialog" aria-label="匯出" hidden>
+  <div class="hd"><h2>匯出透明 PNG</h2></div>
+  <div class="seg" role="group" aria-label="輸出倍率">
+    <button data-sc="0.5">0.5×</button><button data-sc="1" aria-pressed="true">1×</button><button data-sc="2">2×</button>
+  </div>
+  <label class="check"><input type="checkbox" id="ex-trim">裁掉多餘的透明邊</label>
+  <p class="note mono" id="ex-info"></p>
+  <button class="primary" id="ex-go" style="margin-top:12px;width:100%;justify-content:center">下載 PNG</button>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -601,7 +643,8 @@ function checkerPattern() {
   return checker = ctx.createPattern(c, 'repeat');
 }
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const maskTarget = () => UI.target === 'comp' ? { m: P.composite.mask, L: null } : (active() ? { m: active().mask, L: active() } : null);
+// The selection decides what the cut tools edit: the active layer, or the whole piece when nothing is selected.
+const maskTarget = () => active() ? { m: active().mask, L: active() } : { m: P.composite.mask, L: null };
 const mapPt = (L, q) => L ? toS(...fromLocal(L, q[0], q[1])) : toS(q[0], q[1]);
 function polyPath(pts, L, close = true) {
   const p = new Path2D(); pts.forEach((q, j) => { const [a, b] = mapPt(L, q); j ? p.lineTo(a, b) : p.moveTo(a, b); }); if (close) p.closePath(); return p;
@@ -619,7 +662,7 @@ function draw() {
   if (scene) ctx.drawImage(scene, V.x, V.y, W, H);
   // ghost of the cut-away part of the active layer while its mask is being edited
   const L0 = active();
-  if (UI.ghost && L0 && L0.visible && UI.target === 'layer' && ['free', 'poly', 'edit'].includes(UI.tool) && (hasMask(L0.mask) || L0.wb.on)) {
+  if (UI.ghost && L0 && L0.visible && ['free', 'poly', 'edit'].includes(UI.tool) && (hasMask(L0.mask) || L0.wb.on)) {
     ctx.save(); ctx.beginPath(); ctx.rect(V.x, V.y, W, H); ctx.clip(); ctx.translate(V.x, V.y);
     ctx.globalAlpha = 0.25; drawLayer(ctx, L0, V.s, { img: sources.get(L0.src).img }); ctx.restore();
   }
@@ -739,7 +782,6 @@ async function addFiles(list) {
   }
   P.canvas.auto = false;
   if (added.length) { sel = new Set(added.map(l => l.id)); P.activeLayerId = added[added.length - 1].id; if (UI.tool !== 'select' && added.length > 1) setTool('select'); push(); }
-  if (P.mode === 'auto' && added.length) applyLayout(true);
   setStatus(failed.length ? `已新增 ${added.length} 張，${failed.length} 張無法開啟：${failed.join('、')}` : `已新增 ${added.length} 張圖片`);
   if (failed.length) toast(`${failed.length} 張圖片無法開啟（檔案可能損壞）。其他圖片不受影響。`);
 }
@@ -1078,6 +1120,7 @@ function cursor(sx, sy) {
 
 /* ---------- keyboard ---------- */
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('ex-pop').hidden) { setPop(false); $('export').focus(); return; }
   const t = e.target;
   if ((t.tagName === 'INPUT' && !['checkbox', 'range'].includes(t.type)) || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -1111,24 +1154,25 @@ addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.styl
 
 /* ---------- panels ---------- */
 const HINTS = {
-  select: '點選圖層後拖曳移動；拖四角等比例縮放，拖上方金色圓點旋轉（Shift 每 15° 對齊）。Shift 點選可多選。',
-  pan: '拖曳移動畫面。滾輪或雙指縮放。',
-  free: '在畫布上按住拖曳畫出切線，放開自動接回起點。',
-  poly: '點一下加一個點。點回起點、雙擊或按 Enter 完成，Esc 取消。',
-  edit: '拖曳錨點改形狀，拖形狀內部移動。雙擊線段加點，雙擊錨點刪點，Delete 刪除選取的形狀。'
+  select: '拖曳移動・拖四角縮放・拖金色圓點旋轉',
+  pan: '拖曳移動畫面・滾輪或雙指縮放',
+  free: '按住拖曳畫出切線，放開自動接回起點',
+  poly: '點一下加一點・點回起點或按 Enter 完成',
+  edit: '拖錨點改形狀・雙擊線段加點・雙擊錨點刪點'
 };
-function setTool(t) { if (UI.draft && t !== UI.tool) UI.draft = null; UI.tool = t; UI.sel = -1; dirty = true; sceneDirty = true; ui(); }
+const CUT = ['free', 'poly', 'edit'];
+function setTool(t) {
+  if (UI.draft && t !== UI.tool) UI.draft = null; UI.tool = t; UI.sel = -1;
+  if (CUT.includes(t)) $('d-mask').open = true; // show the mask settings next to the tool that edits them
+  dirty = true; sceneDirty = true; ui();
+}
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 document.querySelectorAll('[data-bg]').forEach(b => b.addEventListener('click', () => { UI.bg = b.dataset.bg; dirty = true; ui(); }));
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('zin').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
 $('zout').onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2); };
 $('zfit').onclick = fit;
-$('tab-tools').onclick = () => { $('app').dataset.tab = 'tools'; ui(); };
-$('tab-layers').onclick = () => { $('app').dataset.tab = 'layers'; ui(); };
-$('canvas-btn').onclick = () => { $('app').dataset.tab = 'tools'; ui(); $('sec-canvas').scrollIntoView({ block: 'start', behavior: 'smooth' }); $('cw').focus({ preventScroll: true }); };
-$('mode-free').onclick = () => { P.mode = 'free'; ui(); };
-$('mode-auto').onclick = () => { P.mode = 'auto'; $('app').dataset.tab = 'tools'; ui(); $('sec-layout').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+$('canvas-chip').onclick = () => { setActive(null, false); $('d-canvas').open = true; $('d-canvas').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('cw').focus({ preventScroll: true }); };
 document.querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => { P.layout.type = b.dataset.lt; ui(); }));
 $('lt-cols').onchange = e => { P.layout.cols = +e.target.value; };
 $('lt-gap').onchange = e => { P.layout.gap = Math.max(0, +e.target.value || 0); };
@@ -1163,9 +1207,7 @@ $('op').oninput = e => { const v = +e.target.value / 100; for (const L of select
 $('op').onchange = () => push();
 $('sc-100').onclick = () => { const Ls = selected().filter(l => !l.locked && l.t.s !== 1); if (!Ls.length) return; for (const L of Ls) L.t.s = 1; push(); };
 // masks
-$('tg-layer').onclick = () => { UI.target = 'layer'; UI.draft = null; UI.sel = -1; sceneDirty = dirty = true; ui(); };
-$('tg-comp').onclick = () => { UI.target = 'comp'; UI.draft = null; UI.sel = -1; sceneDirty = dirty = true; ui(); };
-const curMask = () => maskTarget()?.m;
+const curMask = () => maskTarget().m;
 $('mm-keep').onclick = () => { const m = curMask(); if (m && m.mode !== 'keep') { m.mode = 'keep'; push(); } };
 $('mm-remove').onclick = () => { const m = curMask(); if (m && m.mode !== 'remove') { m.mode = 'remove'; push(); } };
 $('mf').oninput = e => { const m = curMask(); if (!m) return; m.feather = +e.target.value; ui(); quickScene(); };
@@ -1173,12 +1215,10 @@ $('mf').onchange = () => { if (curMask()) push(); };
 $('ghost').onchange = e => { UI.ghost = e.target.checked; sceneDirty = dirty = true; };
 $('mask-reset').onclick = () => { const m = curMask(); if (!m) return; if (m.shapes.length || m.mode !== 'keep' || m.feather) { m.shapes = []; m.mode = 'keep'; m.feather = 0; UI.sel = -1; push(); } };
 // white background removal
-$('wt-layer').onclick = () => { UI.wbTarget = 'layer'; ui(); };
-$('wt-comp').onclick = () => { UI.wbTarget = 'comp'; ui(); };
-const curWB = () => UI.wbTarget === 'comp' ? P.composite.wb : active()?.wb;
+const curWB = () => active()?.wb || P.composite.wb;
 function wbChanged(commit) { setStatus('處理白色背景…'); sceneDirty = dirty = true; ui();
   if (commit) requestAnimationFrame(() => { try { buildScene(); push(); setStatus('白色背景已更新'); } catch { toast('圖片太大，無法移除白色背景。'); } }); }
-$('wb-on').onchange = e => { const o = curWB(); if (!o) { e.target.checked = false; toast('先選一個圖層。'); return; } o.on = e.target.checked; wbChanged(true); };
+$('wb-on').onchange = e => { curWB().on = e.target.checked; wbChanged(true); };
 let wbT = 0;
 $('wb-tol').oninput = e => { const o = curWB(); if (!o) return; o.tol = +e.target.value; ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
 $('wb-soft').oninput = e => { const o = curWB(); if (!o) return; o.soft = +e.target.value; ui(); clearTimeout(wbT); wbT = setTimeout(() => { sceneDirty = dirty = true; }, 150); };
@@ -1186,8 +1226,16 @@ $('wb-tol').onchange = $('wb-soft').onchange = () => { if (curWB()) wbChanged(tr
 $('wb-edge').onclick = () => { const o = curWB(); if (o && o.mode !== 'edge') { o.mode = 'edge'; wbChanged(true); } };
 $('wb-all').onclick = () => { const o = curWB(); if (o && o.mode !== 'all') { o.mode = 'all'; wbChanged(true); } };
 // export
-$('ex-scale').onchange = e => { UI.exportScale = +e.target.value; ui(); };
+document.querySelectorAll('[data-sc]').forEach(b => b.addEventListener('click', () => { UI.exportScale = +b.dataset.sc; ui(); }));
 $('ex-trim').onchange = e => { UI.trim = e.target.checked; ui(); };
+// export popover: opens from (and is anchored to) the export button
+function setPop(open) {
+  const pop = $('ex-pop'), b = $('export');
+  if (open) { const r = b.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.right = Math.max(12, innerWidth - r.right) + 'px'; ui(); }
+  pop.hidden = !open; b.setAttribute('aria-expanded', open);
+  if (open) $('ex-go').focus();
+}
+addEventListener('pointerdown', e => { if (!$('ex-pop').hidden && !$('ex-pop').contains(e.target) && !$('export').contains(e.target)) setPop(false); }, true);
 
 const icon = {
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -1240,18 +1288,22 @@ function ui() {
   const n = P.layers.length, one = active(), hasSel = sel.size > 0;
   document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === UI.tool));
   document.querySelectorAll('[data-bg]').forEach(b => b.setAttribute('aria-pressed', b.dataset.bg === UI.bg));
-  $('tab-tools').setAttribute('aria-pressed', $('app').dataset.tab === 'tools'); $('tab-layers').setAttribute('aria-pressed', $('app').dataset.tab === 'layers');
-  $('mode-free').setAttribute('aria-pressed', P.mode === 'free'); $('mode-auto').setAttribute('aria-pressed', P.mode === 'auto');
-  $('sec-layout').hidden = P.mode !== 'auto';
   $('undo').disabled = !(UI.draft || hi > 0); $('redo').disabled = !(hi < hist.length - 1);
   $('export').disabled = !n || UI.busy > 0;
   $('empty').hidden = n > 0 || UI.busy > 0;
   $('zval').textContent = Math.round(V.s * 100) + '%';
-  $('sb-canvas').textContent = `畫布 ${P.canvas.width}×${P.canvas.height}`;
-  $('sb-count').textContent = `圖層 ${n}` + (sel.size > 1 ? `（選取 ${sel.size}）` : '');
-  $('lcount').textContent = n ? `${n} 個` : '';
-  $('hint').textContent = n ? HINTS[UI.tool] : '';
-  $('hint').hidden = !n;
+  $('canvas-chip').textContent = `${P.canvas.width} × ${P.canvas.height}`;
+  $('canvas-state').textContent = `${P.canvas.width}×${P.canvas.height}`;
+  // context: what the inspector and the cut tools act on right now
+  const target = sel.size > 1 ? `${sel.size} 個圖層` : one ? one.name : '整張作品';
+  $('pill').hidden = !n; $('pill-target').textContent = target; $('hint').textContent = HINTS[UI.tool];
+  $('ctx-title').textContent = target;
+  $('ctx-sub').textContent = !n ? '先新增圖片。' : sel.size > 1 ? '可以一起移動、對齊或平均分布。'
+    : one ? `${Math.round(one.w * one.t.s)} × ${Math.round(one.h * one.t.s)} px` : '沒有選取圖層時，遮罩和去白底會作用在整張作品上。';
+  $('ctx-layer').hidden = !hasSel; $('d-arrange').hidden = !hasSel;
+  $('d-layout').hidden = hasSel || n < 2; $('d-canvas').hidden = hasSel;
+  $('d-wb').hidden = $('d-mask').hidden = !n;
+  $('al-note').textContent = sel.size > 1 ? '對齊選取範圍' : '對齊畫布';
   if (document.activeElement !== $('cw') && document.activeElement !== $('ch') && !$('cw').dataset.fit) { $('cw').value = P.canvas.width; $('ch').value = P.canvas.height; }
   // layer actions
   ['la-top', 'la-up', 'la-down', 'la-bottom', 'la-dup', 'la-del'].forEach(id => $(id).disabled = !hasSel);
@@ -1263,23 +1315,20 @@ function ui() {
   $('sc-100').disabled = !scs.length || scs.every(v => v === 1); $('sc-warn').hidden = !(scMax > 1.0001);
   $('op').disabled = !hasSel; const opv = one ? Math.round(one.t.o * 100) : 100; $('op').value = opv; $('op-v').textContent = opv + '%';
   // mask
-  $('tg-layer').setAttribute('aria-pressed', UI.target === 'layer'); $('tg-comp').setAttribute('aria-pressed', UI.target === 'comp');
   const m = curMask();
-  $('mask-target-note').textContent = UI.target === 'comp' ? '切線畫在整張合成上，匯出時最後套用。各圖層自己的遮罩不受影響。'
-    : one ? `編輯「${one.name}」的遮罩，只影響這個圖層。` : '先在圖層面板選一個圖層。';
-  ['mm-keep', 'mm-remove', 'mf', 'mask-reset'].forEach(id => $(id).disabled = !m);
-  $('mm-keep').setAttribute('aria-pressed', !!m && m.mode === 'keep'); $('mm-remove').setAttribute('aria-pressed', !!m && m.mode === 'remove');
-  $('mf').value = m ? m.feather : 0; $('mf-v').textContent = (m ? m.feather : 0) + ' px';
+  $('mask-target-note').textContent = one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。`
+    : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。';
+  $('mask-state').textContent = m.shapes.length ? `${m.shapes.length} 個形狀` : '';
+  $('mm-keep').setAttribute('aria-pressed', m.mode === 'keep'); $('mm-remove').setAttribute('aria-pressed', m.mode === 'remove');
+  $('mf').value = m.feather; $('mf-v').textContent = m.feather + ' px';
   // white background
-  $('wt-layer').setAttribute('aria-pressed', UI.wbTarget === 'layer'); $('wt-comp').setAttribute('aria-pressed', UI.wbTarget === 'comp');
   const o = curWB();
-  $('wb-on').disabled = !o; $('wb-on').checked = !!o?.on; $('wb-opts').hidden = !o?.on;
-  if (o) { $('wb-tol').value = o.tol; $('wb-tolv').textContent = o.tol; $('wb-soft').value = o.soft; $('wb-softv').textContent = o.soft + ' px';
-    $('wb-edge').setAttribute('aria-pressed', o.mode === 'edge'); $('wb-all').setAttribute('aria-pressed', o.mode === 'all'); }
-  $('wb-note').textContent = UI.wbTarget === 'comp'
-    ? '整體去白底作用在合成後的畫面，無法分辨不同物件：物件含白色、彼此相連或碰到背景時可能被誤刪。建議優先對個別圖層去背。'
-    : !one ? '先在圖層面板選一個圖層。' : o?.on && o.mode === 'all' ? '全圖模式可能誤刪白色衣物、眼睛或商品細節。' : '只處理目前圖層，以原始像素為準，不會越改越糊。';
-  $('wb-note').className = UI.wbTarget === 'comp' || o?.mode === 'all' && o?.on ? 'warn' : 'note';
+  $('wb-on').checked = o.on; $('wb-opts').hidden = !o.on; $('wb-state').textContent = o.on ? '開' : '';
+  $('wb-tol').value = o.tol; $('wb-tolv').textContent = o.tol; $('wb-soft').value = o.soft; $('wb-softv').textContent = o.soft + ' px';
+  $('wb-edge').setAttribute('aria-pressed', o.mode === 'edge'); $('wb-all').setAttribute('aria-pressed', o.mode === 'all');
+  $('wb-note').textContent = !one ? '作用在整張作品上，無法分辨不同物件：物件含白色或彼此相連時可能被誤刪。建議先選圖層，個別去背。'
+    : o.on && o.mode === 'all' ? '全圖模式可能誤刪白色衣物、眼睛或商品細節。' : '';
+  $('wb-note').className = !one || o.on && o.mode === 'all' ? 'warn' : 'note'; $('wb-note').hidden = !$('wb-note').textContent;
   // layout
   document.querySelectorAll('[data-lt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lt === P.layout.type));
   const cols = $('lt-cols'), want = Math.max(1, Math.min(12, n || 1));
@@ -1289,6 +1338,7 @@ function ui() {
   $('lt-uniform').disabled = P.layout.fill; $('lt-gap').value = P.layout.gap; $('lt-pad').value = P.layout.pad;
   $('lt-uniform').checked = P.layout.uniform; $('lt-fill').checked = P.layout.fill; $('lt-apply').disabled = !n;
   // export
+  document.querySelectorAll('[data-sc]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.sc === UI.exportScale));
   const ew = Math.round(P.canvas.width * UI.exportScale), eh = Math.round(P.canvas.height * UI.exportScale);
   const enlarged = P.layers.filter(l => l.visible && l.t.s * UI.exportScale > 1.0001).length;
   $('ex-info').textContent = `輸出 ${ew} × ${eh} px${UI.trim ? '（再裁掉透明邊）' : ''}，PNG 透明背景` + (ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE ? '。超過上限，請降低倍率。' : '')
@@ -1302,8 +1352,10 @@ function alphaBox(c) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { if (x < a) a = x; if (x > e) e = x; if (y < b) b = y; if (y > f) f = y; }
   return e >= 0 ? [a, b, e - a + 1, f - b + 1] : null;
 }
-$('export').onclick = async () => {
+$('export').onclick = () => setPop($('ex-pop').hidden);
+$('ex-go').onclick = async () => {
   if (!P.layers.length) return;
+  setPop(false);
   const k = UI.exportScale, W = Math.round(P.canvas.width * k), H = Math.round(P.canvas.height * k);
   if (W * H > EXPORT_MAX_AREA || Math.max(W, H) > EXPORT_MAX_SIDE) { toast(`輸出 ${W}×${H} 太大（上限約 ${EXPORT_MAX_AREA / 1e6} MP）。請選較小的倍率或縮小畫布。`); return; }
   if (!P.layers.some(l => l.visible)) { toast('所有圖層都隱藏了，匯出會是空白圖片。'); }
@@ -1332,7 +1384,11 @@ $('export').onclick = async () => {
 
 let tt = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4200); }
-function setStatus(msg) { $('status').textContent = msg; }
+let st = 0;
+function setStatus(msg) { // transient status near the bottom of the canvas; stays while work is in progress
+  const e = $('status'); e.textContent = msg; e.classList.toggle('idle', !msg); clearTimeout(st);
+  if (msg && !msg.endsWith('…')) st = setTimeout(() => e.classList.add('idle'), 3500);
+}
 
 // test hook for automated checks; read-only snapshot of the project
 window.__cutout = { project: () => JSON.parse(snap()), sel: () => [...sel], render: k => renderComposite(k, true), hist: () => ({ hi, n: hist.length }), toScreen: (x, y) => toS(x, y), source: id => sources.get(id)?.img };
