@@ -73,7 +73,6 @@ input[type=number],input[type=text],select{font:inherit;color:var(--ink);backgro
 .langmenu button[aria-checked="true"]{background:var(--soft);font-weight:600}
 .langmenu button[aria-checked="true"]::after{content:"";width:12px;height:7px;border-left:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg) translate(1px,-2px);flex:none}
 .langmenu button:focus-visible{outline:2px solid var(--cut);outline-offset:-2px}
-.langmenu .sep2{height:1px;background:var(--line);margin:4px 6px}
 input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0}
 /* stage + floating chrome (translucent material over the canvas) */
 .stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;touch-action:none}
@@ -1776,7 +1775,6 @@ for (const [code, name] of Object.entries(LANGS)) {
   const b = document.createElement('button'); b.setAttribute('role', 'menuitemradio'); b.dataset.code = code; b.lang = code;
   b.textContent = name; b.onclick = () => { setLangMenu(false); setLang(code); $('lang').focus(); };
   $('lang-menu').append(b);
-  if (code === 'zh-CN') { const d = document.createElement('div'); d.className = 'sep2'; d.setAttribute('role', 'separator'); $('lang-menu').append(d); }
 }
 function setLangMenu(open) {
   const m = $('lang-menu'), b = $('lang');
