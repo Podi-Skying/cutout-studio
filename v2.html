@@ -312,6 +312,9 @@ canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
       </div>
       <div class="row" style="margin-top:12px"><span>不透明度</span><span class="val" id="op-v">100%</span></div>
       <input id="op" type="range" min="0" max="100" step="1" value="100" aria-label="圖層不透明度">
+      <div class="row" style="margin-top:12px"><span>縮放</span><span class="val" id="sc-v">—</span></div>
+      <button id="sc-100" style="margin-top:4px;border:1px solid var(--line);width:100%;justify-content:center" title="把選取的圖層設回原始像素大小，畫質最清楚">100%（原始像素）</button>
+      <p class="warn" id="sc-warn" hidden>放大超過 100% 的圖層會變模糊：放大無法產生原圖沒有的細節。</p>
       <span class="lbl">對齊（多選時對齊選取範圍，單選時對齊畫布）</span>
       <div class="aligns">
         <button data-al="l" title="靠左對齊" aria-label="靠左對齊"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3v18"/><rect x="7" y="6" width="12" height="4"/><rect x="7" y="14" width="7" height="4"/></svg></button>
@@ -527,8 +530,14 @@ function layerPreview(L) {
   const k = Math.min(1, PREVIEW_MAX / Math.max(L.w, L.h));
   const r = renderLayer(L, k); r.key = key; previewCache.set(L.id, r); return r;
 }
+const isNative = L => Math.abs(L.t.s - 1) < 1e-6 && Math.abs(L.t.r) < 1e-9;
 function drawLayer(g, L, k, r) {
   const { x, y, s, r: rot, o } = L.t;
+  if (isNative(L)) { // 100% and unrotated: snap to whole canvas pixels so source pixels are copied 1:1, not interpolated
+    g.save(); g.globalAlpha = o; g.imageSmoothingQuality = 'high';
+    g.drawImage(r.img, Math.round(x - L.w / 2) * k, Math.round(y - L.h / 2) * k, L.w * k, L.h * k);
+    g.restore(); return;
+  }
   g.save(); g.globalAlpha = o; g.translate(x * k, y * k); g.rotate(rot); g.scale(s * k, s * k);
   g.imageSmoothingQuality = 'high';
   g.drawImage(r.img, -L.w / 2, -L.h / 2, L.w, L.h);
@@ -696,7 +705,7 @@ function visibleCenter() { // centre of the part of the canvas that is on screen
 }
 function addLayerFromSource(srcId, name, i = 0) {
   const s = sources.get(srcId), W = P.canvas.width, H = P.canvas.height;
-  const k = Math.min(1, 0.7 * W / s.w, 0.7 * H / s.h);
+  const k = Math.min(1, W / s.w, H / s.h); // keep original pixels (100%) unless the image is larger than the canvas
   const [cx, cy] = visibleCenter();
   const L = { id: newId('layer'), name, src: srcId, w: s.w, h: s.h,
     t: { x: cx + i * 24, y: cy + i * 24, s: k, r: 0, o: 1 }, visible: true, locked: false,
@@ -917,7 +926,7 @@ function needMaskTarget() {
   return mt;
 }
 cv.addEventListener('pointerdown', e => {
-  cv.setPointerCapture(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
   const [sx, sy] = local(e); ptrs.set(e.pointerId, [sx, sy]);
   if (ptrs.size === 2) { // two fingers: zoom/pan the view, abandon any stroke
     if (act?.type === 'free') UI.draft = null;
@@ -1152,6 +1161,7 @@ document.querySelectorAll('[data-al]').forEach(b => b.addEventListener('click', 
 $('dist-h').onclick = () => distribute('h'); $('dist-v').onclick = () => distribute('v');
 $('op').oninput = e => { const v = +e.target.value / 100; for (const L of selected()) L.t.o = v; sceneDirty = dirty = true; ui(); };
 $('op').onchange = () => push();
+$('sc-100').onclick = () => { const Ls = selected().filter(l => !l.locked && l.t.s !== 1); if (!Ls.length) return; for (const L of Ls) L.t.s = 1; push(); };
 // masks
 $('tg-layer').onclick = () => { UI.target = 'layer'; UI.draft = null; UI.sel = -1; sceneDirty = dirty = true; ui(); };
 $('tg-comp').onclick = () => { UI.target = 'comp'; UI.draft = null; UI.sel = -1; sceneDirty = dirty = true; ui(); };
@@ -1248,6 +1258,9 @@ function ui() {
   $('la-rename').disabled = !one; $('la-all').disabled = !n;
   document.querySelectorAll('[data-al]').forEach(b => b.disabled = !hasSel);
   $('dist-h').disabled = $('dist-v').disabled = sel.size < 3;
+  const scs = selected().map(l => l.t.s), scMin = Math.min(...scs), scMax = Math.max(...scs);
+  $('sc-v').textContent = !scs.length ? '—' : Math.round(scMin * 100) === Math.round(scMax * 100) ? Math.round(scMax * 100) + '%' : `${Math.round(scMin * 100)}–${Math.round(scMax * 100)}%`;
+  $('sc-100').disabled = !scs.length || scs.every(v => v === 1); $('sc-warn').hidden = !(scMax > 1.0001);
   $('op').disabled = !hasSel; const opv = one ? Math.round(one.t.o * 100) : 100; $('op').value = opv; $('op-v').textContent = opv + '%';
   // mask
   $('tg-layer').setAttribute('aria-pressed', UI.target === 'layer'); $('tg-comp').setAttribute('aria-pressed', UI.target === 'comp');
@@ -1277,7 +1290,9 @@ function ui() {
   $('lt-uniform').checked = P.layout.uniform; $('lt-fill').checked = P.layout.fill; $('lt-apply').disabled = !n;
   // export
   const ew = Math.round(P.canvas.width * UI.exportScale), eh = Math.round(P.canvas.height * UI.exportScale);
-  $('ex-info').textContent = `輸出 ${ew} × ${eh} px${UI.trim ? '（再裁掉透明邊）' : ''}，PNG 透明背景` + (ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE ? '。超過上限，請降低倍率。' : '');
+  const enlarged = P.layers.filter(l => l.visible && l.t.s * UI.exportScale > 1.0001).length;
+  $('ex-info').textContent = `輸出 ${ew} × ${eh} px${UI.trim ? '（再裁掉透明邊）' : ''}，PNG 透明背景` + (ew * eh > EXPORT_MAX_AREA || Math.max(ew, eh) > EXPORT_MAX_SIDE ? '。超過上限，請降低倍率。' : '')
+    + (enlarged ? `。注意：有 ${enlarged} 個圖層會被放大超過原始像素，看起來會比較模糊。` : '');
 }
 
 /* ---------- export ---------- */
@@ -1304,7 +1319,8 @@ $('export').onclick = async () => {
     url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
     setStatus(`已匯出 ${filename}（${out.width} × ${out.height} px，${(blob.size / 1024 / 1024).toFixed(1)} MB）`);
-    toast(`已下載 ${filename}（${out.width} × ${out.height} px）`);
+    const soft = P.layers.filter(l => l.visible && l.t.s * k > 1.0001).length;
+    toast(`已下載 ${filename}（${out.width} × ${out.height} px）` + (soft ? `。有 ${soft} 個圖層被放大超過原始像素，會比較模糊。` : ''));
   } catch (err) {
     const msg = err.message === 'empty' ? '裁到內容範圍後沒有任何可見像素。' : '可能是記憶體不足。請降低輸出倍率、縮小畫布，或關閉其他分頁後再試。';
     setStatus('匯出失敗'); toast('匯出失敗：' + msg);
@@ -1319,7 +1335,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = fals
 function setStatus(msg) { $('status').textContent = msg; }
 
 // test hook for automated checks; read-only snapshot of the project
-window.__cutout = { project: () => JSON.parse(snap()), sel: () => [...sel], render: k => renderComposite(k, true), hist: () => ({ hi, n: hist.length }), toScreen: (x, y) => toS(x, y) };
+window.__cutout = { project: () => JSON.parse(snap()), sel: () => [...sel], render: k => renderComposite(k, true), hist: () => ({ hi, n: hist.length }), toScreen: (x, y) => toS(x, y), source: id => sources.get(id)?.img };
 
 resize(); setTool('select'); push(); fit();
 })();
