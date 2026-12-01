@@ -32,6 +32,8 @@ html,body{height:100%;margin:0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;overflow:hidden;-webkit-font-smoothing:antialiased}
+.app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent} /* an editor, not a document: long-press must not select text or pop menus */
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .app{height:100%;display:grid;grid-template-rows:auto 1fr;grid-template-columns:1fr 300px;grid-template-areas:"bar bar" "stage side"}
 /* top bar: identity, the main action, history, export */
 header{grid-area:bar;display:flex;align-items:center;gap:10px;
@@ -64,7 +66,7 @@ input[type=number],input[type=text],select{font:inherit;color:var(--ink);backgro
 input[type=range]{width:100%;accent-color:var(--accent);margin:6px 0 0}
 /* stage + floating chrome (translucent material over the canvas) */
 .stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;touch-action:none}
-canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;display:block;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
   border:1px solid var(--glass-edge);box-shadow:var(--shadow);border-radius:14px}
 .palette{position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:5px;z-index:2}
@@ -1225,6 +1227,8 @@ function endPointer(e) {
   if (a.moved) push();
   else if (a.narrow) setActive(a.narrow, false);
 }
+// long-press on the canvas must not open the browser's save/copy menu or start a text selection
+for (const t of ['contextmenu', 'selectstart', 'dragstart']) stage.addEventListener(t, e => { if (!e.target.closest('input, textarea, select')) e.preventDefault(); });
 cv.addEventListener('pointerup', endPointer); cv.addEventListener('pointercancel', endPointer);
 cv.addEventListener('pointerleave', () => { if (UI.hover) { UI.hover = null; dirty = true; } });
 cv.addEventListener('wheel', e => {
