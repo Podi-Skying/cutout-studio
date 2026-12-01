@@ -912,6 +912,10 @@ async function addFiles(list) {
     await new Promise(r => setTimeout(r, 0)); // keep the page responsive between images
   }
   if (firstImport && added.length) fitCanvasToLayers(added);
+  if (firstImport && added.length === 1) { // most people edit one photo: keep it fixed to the canvas so it can't be dragged by accident
+    added[0].locked = true;
+    toast('只有一張圖片：已把圖片鎖定在畫布上，可以直接裁切或去背。要移動或縮放，請按圖層的鎖頭解鎖。');
+  }
   P.canvas.auto = false;
   if (added.length) { sel = new Set(added.map(l => l.id)); P.activeLayerId = added[added.length - 1].id; if (UI.tool !== 'select' && added.length > 1) setTool('select'); push(); }
   const problems = [failed.length && `${failed.length} 張無法開啟（檔案可能損壞）：${failed.join('、')}`,
@@ -1105,7 +1109,6 @@ function targetPoint(sx, sy, L) { const p = toC(sx, sy); return L ? toLocal(L, p
 function needMaskTarget() {
   const mt = maskTarget();
   if (!mt) { toast('先在圖層面板選一個圖層，或把遮罩目標切到「整體合成」。'); return null; }
-  if (mt.L && mt.L.locked) { toast('這個圖層已鎖定。先解鎖才能編輯遮罩。'); return null; }
   return mt;
 }
 cv.addEventListener('pointerdown', e => {
@@ -1138,7 +1141,7 @@ cv.addEventListener('pointerdown', e => {
       const movers = selected().filter(l => !l.locked);
       // clicking (without dragging) one layer of a multi-selection narrows the selection to it on release
       if (movers.length && sel.has(L.id)) act = { type: 'move', movers, last: [px, py], moved: false, snap: snap(), narrow: !additive && sel.size > 1 ? L.id : null };
-      else if (L.locked) setStatus('這個圖層已鎖定，無法在畫布上移動。');
+      else if (L.locked) act = { type: 'pan', p: [sx, sy] }; // a position-locked layer stays put; dragging it moves the view
       return;
     }
     if (!additive) setActive(null, false);
@@ -1264,7 +1267,7 @@ function cursor(sx, sy) {
     const one = sel.size === 1 ? selected()[0] : null;
     if (one && !one.locked) { const [hx, hy] = rotHandle(one); if (near(hx, hy, sx, sy, 13)) c = 'grab';
       else if (corners(one).some(([x, y]) => { const [a, b] = toS(x, y); return near(a, b, sx, sy, 11); })) c = 'nwse-resize'; }
-    if (c === 'default') { const L = hitLayer(...toC(sx, sy)); if (L) c = L.locked ? 'not-allowed' : 'move'; }
+    if (c === 'default') { const L = hitLayer(...toC(sx, sy)); if (L) c = L.locked ? 'grab' : 'move'; }
   }
   cv.style.cursor = c;
 }
@@ -1371,7 +1374,7 @@ $('sc-100').onclick = () => { const Ls = selected().filter(l => !l.locked && l.t
 // masks
 const curMask = () => maskTarget().m;
 function insertShape(kind) {
-  const mt = maskTarget(); if (!P.layers.length || mt.L?.locked) return;
+  const mt = maskTarget(); if (!P.layers.length) return;
   const [a, b, w, h] = mt.L ? clipOf(mt.L) : [0, 0, P.canvas.width, P.canvas.height];
   const cx = a + w / 2, cy = b + h / 2, r = Math.min(w, h) * 0.38, pts = [];
   if (kind === 'hex') for (let i = 0; i < 6; i++) { const t = -Math.PI / 2 + i * Math.PI / 3; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
@@ -1453,7 +1456,7 @@ function renderLayerList() {
       b.onclick = e => { e.stopPropagation(); fn(); }; return b; };
     btns.append(
       mk(L.visible ? icon.eye : icon.eyeOff, L.visible ? '隱藏圖層' : '顯示圖層', () => { L.visible = !L.visible; push(); }),
-      mk(L.locked ? icon.lock : icon.unlock, L.locked ? '解除鎖定' : '鎖定圖層', () => { L.locked = !L.locked; push(); }));
+      mk(L.locked ? icon.lock : icon.unlock, L.locked ? '解除鎖定位置' : '鎖定位置（不能移動、縮放、旋轉）', () => { L.locked = !L.locked; push(); }));
     li.append(th, mid, btns);
     li.onclick = e => setActive(L.id, e.shiftKey || e.metaKey || e.ctrlKey);
     li.ondblclick = () => { setActive(L.id, false); renameActive(); };
@@ -1489,7 +1492,7 @@ function ui() {
   $('ctx-title').textContent = multi ? `已選取 ${sel.size} 個圖層` : target;
   $('sheet-title').textContent = !n ? 'KT Cutout' : multi ? `已選取 ${sel.size} 個圖層` : one ? one.name : '整張作品';
   $('ctx-sub').textContent = multi ? '可以一起移動、對齊、平均分布、複製或刪除；去白底會套用到全部選取的圖層。'
-    : one ? `${Math.round(one.w * one.t.s)} × ${Math.round(one.h * one.t.s)} px` + (one.locked ? '・已鎖定，不能在畫布上移動或改遮罩' : '')
+    : one ? `${Math.round(one.w * one.t.s)} × ${Math.round(one.h * one.t.s)} px` + (one.locked ? '・已鎖定位置，遮罩和去白底仍可編輯' : '')
     : '沒有選取圖層：遮罩和去白底會作用在整張作品上。';
   const visN = P.layers.filter(l => l.visible).length;
   $('insp-empty').hidden = n > 0; $('ctx-blk').hidden = !n;
@@ -1510,14 +1513,13 @@ function ui() {
   $('op').disabled = !hasSel; const opv = one ? Math.round(one.t.o * 100) : 100; $('op').value = opv; $('op-v').textContent = opv + '%';
   // mask
   const m = curMask();
-  const locked = !!one && one.locked, noShape = !m.shapes.length;
-  $('mask-target-note').textContent = locked ? `「${one.name}」已鎖定，先在圖層清單解鎖才能編輯遮罩。`
-    : (one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。` : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。')
+  const locked = false, noShape = !m.shapes.length; // locking only fixes position; masks stay editable
+  $('mask-target-note').textContent = (one ? `用左側的手繪或多邊形工具，在「${one.name}」上畫切線。只影響這個圖層。` : '用左側的手繪或多邊形工具在畫布上畫切線，作用在整張作品上，最後才套用。')
       + (noShape ? '畫好第一條切線後，下面的設定才能使用。' : '');
   ['mm-keep', 'mm-remove', 'mf', 'ghost'].forEach(id => $(id).disabled = locked || noShape);
   document.querySelectorAll('[data-shape]').forEach(b => b.disabled = !n || locked);
   $('mf').closest('.field').classList.toggle('off', locked || noShape);
-  // cut tools are unavailable when the layer they would edit is locked, or before any image exists
+  // cut tools need an image; the anchor tool also needs a shape to edit
   document.querySelectorAll('[data-tool="free"],[data-tool="poly"],[data-tool="edit"]').forEach(b => b.disabled = !n || locked || (b.dataset.tool === 'edit' && noShape));
   if (CUT.includes(UI.tool) && document.querySelector(`[data-tool="${UI.tool}"]`).disabled && !UI.draft) { UI.tool = 'select'; document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === 'select')); }
   $('mask-title').textContent = one ? '圖層遮罩' : '整體遮罩';
