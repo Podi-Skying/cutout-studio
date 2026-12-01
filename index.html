@@ -696,9 +696,19 @@ function fit() {
   const s = Math.min(r.width / P.canvas.width, (r.height - bottom) / P.canvas.height) * 0.92;
   V.s = s; V.x = (r.width - P.canvas.width * s) / 2; V.y = (r.height - bottom - P.canvas.height * s) / 2; dirty = true; ui();
 }
+// Single-image editing: one position-locked layer. The picture stays put; people can only zoom it,
+// and the view is held so the image never drifts away (centred when it fits, edges kept on screen when zoomed in).
+const singleMode = () => P.layers.length === 1 && P.layers[0].locked;
+function clampView() {
+  if (!singleMode()) return;
+  const r = stage.getBoundingClientRect(), bottom = phone() ? 140 : 40, h = r.height - bottom;
+  const W = P.canvas.width * V.s, H = P.canvas.height * V.s;
+  V.x = W <= r.width ? (r.width - W) / 2 : Math.min(0, Math.max(r.width - W, V.x));
+  V.y = H <= h ? (h - H) / 2 : Math.min(0, Math.max(h - H, V.y));
+}
 function zoomAt(f, sx, sy) {
   const ns = Math.min(32, Math.max(0.01, V.s * f));
-  V.x = sx - (sx - V.x) * ns / V.s; V.y = sy - (sy - V.y) * ns / V.s; V.s = ns; dirty = true; ui();
+  V.x = sx - (sx - V.x) * ns / V.s; V.y = sy - (sy - V.y) * ns / V.s; V.s = ns; clampView(); dirty = true; ui();
 }
 new ResizeObserver(resize).observe(stage);
 
@@ -1141,11 +1151,11 @@ cv.addEventListener('pointerdown', e => {
       const movers = selected().filter(l => !l.locked);
       // clicking (without dragging) one layer of a multi-selection narrows the selection to it on release
       if (movers.length && sel.has(L.id)) act = { type: 'move', movers, last: [px, py], moved: false, snap: snap(), narrow: !additive && sel.size > 1 ? L.id : null };
-      else if (L.locked) act = { type: 'pan', p: [sx, sy] }; // a position-locked layer stays put; dragging it moves the view
+      else if (L.locked && !singleMode()) act = { type: 'pan', p: [sx, sy] }; // a position-locked layer stays put; dragging it moves the view
       return;
     }
     if (!additive) setActive(null, false);
-    act = { type: 'pan', p: [sx, sy] }; return;
+    if (!singleMode()) act = { type: 'pan', p: [sx, sy] }; return;
   }
   if (UI.tool === 'free' || UI.tool === 'poly' || UI.tool === 'edit') {
     const mt = needMaskTarget(); if (!mt) return;
@@ -1187,9 +1197,9 @@ cv.addEventListener('pointermove', e => {
   if (act.type === 'pinch') {
     if (ptrs.size < 2) return;
     const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    V.x += m[0] - act.m[0]; V.y += m[1] - act.m[1]; zoomAt(d / act.d, m[0], m[1]); act.d = d; act.m = m; return;
+    if (!singleMode()) { V.x += m[0] - act.m[0]; V.y += m[1] - act.m[1]; } zoomAt(d / act.d, m[0], m[1]); act.d = d; act.m = m; return;
   }
-  if (act.type === 'pan') { V.x += sx - act.p[0]; V.y += sy - act.p[1]; act.p = [sx, sy]; dirty = true; return; }
+  if (act.type === 'pan') { V.x += sx - act.p[0]; V.y += sy - act.p[1]; act.p = [sx, sy]; clampView(); dirty = true; return; }
   const [px, py] = toC(sx, sy);
   if (act.type === 'move') { const dx = px - act.last[0], dy = py - act.last[1]; for (const L of act.movers) { L.t.x += dx; L.t.y += dy; } act.last = [px, py]; act.moved = true; sceneDirty = dirty = true; return; }
   if (act.type === 'scale') { const L = act.L; L.t.s = Math.max(0.005, act.s0 * Math.hypot(px - L.t.x, py - L.t.y) / act.d0); act.moved = true; sceneDirty = dirty = true; ui(); return; }
@@ -1239,7 +1249,7 @@ cv.addEventListener('wheel', e => {
   const [sx, sy] = local(e);
   const mouseWheel = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 40);
   if (e.ctrlKey || e.metaKey || mouseWheel) zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), sx, sy);
-  else { V.x -= e.deltaX; V.y -= e.deltaY; dirty = true; }
+  else if (!singleMode()) { V.x -= e.deltaX; V.y -= e.deltaY; dirty = true; }
 }, { passive: false });
 function closePoly() {
   if (!UI.draft || UI.draft.pts.length < 3) return;
