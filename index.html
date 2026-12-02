@@ -193,17 +193,25 @@ summary .val{margin-left:auto;font-weight:400}
 #hint.faded{opacity:0;max-width:0}
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);
   padding:9px 14px;border-radius:10px;font-size:13px;max-width:calc(100% - 32px);z-index:40;box-shadow:var(--shadow)}
-.tour{position:fixed;z-index:45;width:min(300px,calc(100vw - 24px));padding:14px 16px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line);
-  box-shadow:0 12px 36px rgba(0,0,0,.22);animation:pop-in 200ms cubic-bezier(.2,.8,.2,1)}
-.tour b{display:block;font-size:15px;letter-spacing:-.01em;margin:6px 0 4px}
-.tour p{margin:0;font-size:13px;line-height:1.55;color:var(--muted)}
-.tour-dots{display:flex;gap:5px}.tour-dots i{width:6px;height:6px;border-radius:3px;background:var(--line);transition:width 200ms ease,background 200ms ease}
-.tour-dots i.on{width:16px;background:var(--cut)}
+.tour{position:fixed;z-index:45;width:min(300px,calc(100vw - 24px));padding:14px 16px 12px;border-radius:14px;
+  /* a tip must not blend into the app: warm light gold, the brand's highlight colour, in light and dark mode alike */
+  --tip-bg:#FFF4D6; --tip-line:#E3B65C; --tip-ink:#14243B; --tip-muted:#5C5034;
+  background:var(--tip-bg);color:var(--tip-ink);border:1.5px solid var(--tip-line);
+  box-shadow:0 14px 40px rgba(20,36,59,.28),0 2px 6px rgba(20,36,59,.12);animation:pop-in 200ms cubic-bezier(.2,.8,.2,1)}
+.tour b{display:block;font-size:15px;letter-spacing:-.01em;margin:6px 0 4px;color:var(--tip-ink)}
+.tour p{margin:0;font-size:13px;line-height:1.55;color:var(--tip-muted)}
+.tour-dots{display:flex;gap:5px}.tour-dots i{width:6px;height:6px;border-radius:3px;background:rgba(92,80,52,.25);transition:width 200ms ease,background 200ms ease}
+.tour-dots i.on{width:16px;background:#C8902A}
 .tour-act{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-.tour-arrow{position:absolute;width:12px;height:12px;background:var(--panel);border:1px solid var(--line);transform:rotate(45deg)}
-.tour-arrow.up{top:-7px;border-right:0;border-bottom:0}.tour-arrow.down{bottom:-7px;border-left:0;border-top:0}
-.tour-arrow.left{left:-7px;border-right:0;border-top:0}.tour-arrow.right{right:-7px;border-left:0;border-bottom:0}
-.tour-focus{outline:2px solid var(--cut)!important;outline-offset:3px;border-radius:12px;transition:outline-offset 200ms ease}
+.tour-act button{color:var(--tip-ink)}
+.tour-act button:hover{background:rgba(227,182,92,.28)}
+.tour-act .primary{background:#173B68;color:#fff}
+.tour-act .primary:hover{background:#173B68}
+.tour-arrow{position:absolute;width:12px;height:12px;background:var(--tip-bg);border:1.5px solid var(--tip-line);transform:rotate(45deg)}
+.tour-arrow.up{top:-7.5px;border-right:0;border-bottom:0}.tour-arrow.down{bottom:-7.5px;border-left:0;border-top:0}
+.tour-arrow.left{left:-7.5px;border-right:0;border-top:0}.tour-arrow.right{right:-7.5px;border-left:0;border-bottom:0}
+.tour-focus{outline:2px solid var(--cut)!important;outline-offset:3px;border-radius:12px;animation:tour-ring 1.6s ease-out 2}
+@keyframes tour-ring{0%{box-shadow:0 0 0 0 rgba(227,182,92,.55)}100%{box-shadow:0 0 0 14px rgba(227,182,92,0)}}
 .shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
 .shapes button{flex-direction:column;gap:4px;border:1px solid var(--line);padding:8px 4px;font-size:12.5px}
 .shapes svg{width:22px;height:22px}
